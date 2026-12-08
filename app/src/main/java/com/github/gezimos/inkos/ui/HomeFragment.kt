@@ -508,7 +508,13 @@ class HomeFragmentCompose : Fragment() {
                                 },
                                 onEventsGrantPermissionClick = { handleEventsGrantPermissionClick() },
                                 onEventsCalendarClick = { requireContext().launchCalendar() },
-                                onEventsEventClick = { event -> requireContext().launchCalendarEvent(event.eventId) },
+                                onEventsEventClick = { event ->
+                                    requireContext().launchCalendarEvent(
+                                        eventId = event.eventId,
+                                        beginTime = event.beginTime,
+                                        endTime = event.endTime
+                                    )
+                                },
                                 onEventsPrevClick = { viewModel.setEventsIndex(viewModel.homeUiState.value.eventsIndex - 1) },
                                 onEventsNextClick = { viewModel.setEventsIndex(viewModel.homeUiState.value.eventsIndex + 1) },
                                 onEventsFirstClick = { viewModel.setEventsIndex(0) },
@@ -540,9 +546,9 @@ class HomeFragmentCompose : Fragment() {
                                 onAndroidWidgetHeightChange = { height -> viewModel.setAndroidWidgetHeight(height) },
                                 onAndroidWidgetMarginStartChange = { margin -> viewModel.setAndroidWidgetMarginStart(margin) },
                                 onAndroidWidgetMarginEndChange = { margin -> viewModel.setAndroidWidgetMarginEnd(margin) },
-                                onTopMarginDrag = { viewModel.setTopWidgetMargin(it) },
-                                onAppsYOffsetDrag = { viewModel.setHomeAppsYOffset(it) },
-                                onBottomMarginDrag = { viewModel.setBottomWidgetMargin(it) },
+                                onTopMarginDrag = { margin, isLandscape -> viewModel.setTopWidgetMargin(margin, isLandscape) },
+                                onAppsYOffsetDrag = { offset, isLandscape -> viewModel.setHomeAppsYOffset(offset, isLandscape) },
+                                onBottomMarginDrag = { margin, isLandscape -> viewModel.setBottomWidgetMargin(margin, isLandscape) },
                                 onWidgetSwipeUp = {
                                     if (prefs.swipeUpAction != Action.Disabled) {
                                         try { GestureHelper.handleSwipeUp(requireContext(), this@HomeFragmentCompose, viewModel, prefs) } catch (_: Exception) {}
@@ -575,9 +581,9 @@ class HomeFragmentCompose : Fragment() {
         viewModel.refreshHomeAppsUiState(requireContext())
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                NotificationManager.getInstance(requireContext()).notificationInfoState.collect { _ ->
-                    // Refresh home apps to update notification badges
-                    viewModel.refreshHomeAppsUiState(requireContext())
+                NotificationManager.getInstance(requireContext()).notificationInfoState.collect { notifications ->
+                    // Lightweight badge update only for home apps whose notification state changed
+                    viewModel.updateHomeAppNotifications(notifications)
                 }
             }
         }
@@ -870,7 +876,9 @@ class HomeFragmentCompose : Fragment() {
             st.homeWidgets.getOrNull(st.activeHomeWidgetIndex.coerceIn(0, (st.homeWidgets.size - 1).coerceAtLeast(0)))
         }
         if (EditModeHelper.isEditMode()) {
-            if (activeEntry?.kind == com.github.gezimos.inkos.data.HomeWidgetKind.SHORTCUT_SPACE) {
+            if (activeEntry?.kind == com.github.gezimos.inkos.data.HomeWidgetKind.SHORTCUT_SPACE ||
+                activeEntry?.kind == com.github.gezimos.inkos.data.HomeWidgetKind.FOLDER
+            ) {
                 openWidgetConfigInSettings(activeEntry.id)
                 return
             }
@@ -909,6 +917,9 @@ class HomeFragmentCompose : Fragment() {
             }
             com.github.gezimos.inkos.data.HomeWidgetKind.WEATHER -> {
                 GestureHelper.executeAction(requireContext(), this, viewModel, Action.OpenWeather)
+            }
+            com.github.gezimos.inkos.data.HomeWidgetKind.FOLDER -> {
+                openWidgetConfigInSettings(activeEntry.id)
             }
             else -> {}
         }

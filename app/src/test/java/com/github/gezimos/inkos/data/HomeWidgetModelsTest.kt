@@ -238,6 +238,70 @@ class HomeWidgetModelsTest {
         assertEquals("weather", HomeWidgetKind.WEATHER.toBottomWidgetTypeValue())
         assertEquals(HomeWidgetKind.WEATHER, HomeWidgetKind.fromBottomWidgetTypeValue("weather"))
     }
+
+    @Test
+    fun `folder widget kind serializes, recovers null config, and resolves title`() {
+        val folderEntry = HomeWidgetEntry(
+            id = "folder-1",
+            kind = HomeWidgetKind.FOLDER,
+            folderWidget = FolderWidgetConfig(
+                title = "Libros",
+                treeUri = "content://com.android.externalstorage.documents/tree/primary%3ABooks",
+                folderDisplayName = "Books",
+                sortOrder = FolderSortOrder.MODIFIED_DESC,
+                showHiddenFiles = true,
+                showFileDetails = false,
+                showFoldersFirst = true,
+                fontSizeSp = 15,
+                maxHeightDp = 320
+            )
+        )
+        val json = HomeWidgetSerializer.toJson(listOf(folderEntry))
+        val restored = HomeWidgetSerializer.fromJson(json)
+
+        assertNotNull(restored)
+        assertEquals(1, restored!!.size)
+        assertEquals(HomeWidgetKind.FOLDER, restored[0].kind)
+        val cfg = restored[0].folderWidget
+        assertNotNull(cfg)
+        assertEquals("Libros", cfg!!.resolvedTitle("Folder"))
+        assertEquals("Books", cfg.folderDisplayName)
+        assertEquals(FolderSortOrder.MODIFIED_DESC, cfg.resolvedSortOrder())
+        assertEquals(320, cfg.maxHeightDp)
+
+        // Legacy or partial JSON with null folderWidget recovers a safe default
+        val partialJson = """[{"id":"folder-legacy","kind":"FOLDER"}]"""
+        val recovered = HomeWidgetSerializer.fromJson(partialJson)
+        assertNotNull(recovered)
+        assertNotNull(recovered!!.first().folderWidget)
+        assertEquals("Folder", recovered.first().folderWidget!!.resolvedTitle("Folder"))
+    }
+
+    @Test
+    fun `computeDragSwap swaps when crossing neighbor threshold and clamps at edges`() {
+        val heights = listOf(100f, 100f, 100f)
+        val spacing = 12f
+        val step = 112f
+
+        // Small drag below 55% threshold does not swap
+        assertNull(com.github.gezimos.inkos.ui.compose.computeDragSwap(0, 50f, heights, spacing))
+
+        // Dragging index 0 down past 55% of step swaps to index 1 and adjusts offset
+        val downSwap = com.github.gezimos.inkos.ui.compose.computeDragSwap(0, 70f, heights, spacing)
+        assertNotNull(downSwap)
+        assertEquals(1, downSwap!!.targetIndex)
+        assertEquals(70f - step, downSwap.adjustedOffsetPx, 0.001f)
+
+        // Dragging index 2 up past 55% of step swaps to index 1 and adjusts offset
+        val upSwap = com.github.gezimos.inkos.ui.compose.computeDragSwap(2, -70f, heights, spacing)
+        assertNotNull(upSwap)
+        assertEquals(1, upSwap!!.targetIndex)
+        assertEquals(-70f + step, upSwap.adjustedOffsetPx, 0.001f)
+
+        // Edge bounds: cannot drag index 0 up or last index down
+        assertNull(com.github.gezimos.inkos.ui.compose.computeDragSwap(0, -100f, heights, spacing))
+        assertNull(com.github.gezimos.inkos.ui.compose.computeDragSwap(2, 100f, heights, spacing))
+    }
 }
 
 

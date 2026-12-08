@@ -63,18 +63,31 @@ fun rememberAppIconBitmap(
     val cacheKey = remember(customCacheKey, packageName, iconSourceMode, selectedIconPackPackage, sizePx, activityClass, user, shortcutId, tintArgb, iconShapeId, iconTintContrast, bgArgb, iconPackFallbackMode) {
         customCacheKey ?: IconUtility.appIconCacheKey(packageName, iconSourceMode, selectedIconPackPackage, sizePx, activityClass, user, shortcutId, tintArgb, iconShapeId, bgArgb)
     }
-    val initialBitmap = remember(cacheKey) { IconUtility.getCachedBitmap(cacheKey) }
-    var bitmap by remember(cacheKey) { mutableStateOf(initialBitmap) }
-    if (bitmap == null) {
+    val initialImageBitmap = remember(cacheKey) { IconUtility.getCachedImageBitmap(cacheKey) }
+    val alreadyMissing = remember(cacheKey) { IconUtility.isKnownMissing(cacheKey) }
+    var imageBitmap by remember(cacheKey) { mutableStateOf(initialImageBitmap) }
+    var attempted by remember(cacheKey) { mutableStateOf(initialImageBitmap != null || alreadyMissing) }
+    if (!attempted) {
         LaunchedEffect(cacheKey) {
             val ctx = if (nonCancellable) Dispatchers.Default + NonCancellable else Dispatchers.Default
-            bitmap = withContext(ctx) {
-                customLoader?.invoke()
-                    ?: IconUtility.loadAppIcon(context, packageName, iconSourceMode, selectedIconPackPackage, sizePx, activityClass, user, shortcutId, tintArgb, iconShapeId, bgArgb).second
+            val loaded = withContext(ctx) {
+                val bmp = customLoader?.invoke()
+                    ?: IconUtility.loadAppIcon(
+                        context, packageName, iconSourceMode, selectedIconPackPackage, sizePx,
+                        activityClass, user, shortcutId, tintArgb, iconShapeId, bgArgb
+                    ).second
+                if (bmp != null && !bmp.isRecycled) {
+                    IconUtility.getCachedImageBitmap(cacheKey) ?: bmp.asImageBitmap()
+                } else {
+                    if (customLoader != null) IconUtility.markMissing(cacheKey)
+                    null
+                }
             }
+            imageBitmap = loaded
+            attempted = true
         }
     }
-    return remember(bitmap) { bitmap?.asImageBitmap() }
+    return imageBitmap
 }
 @Composable
 fun AppIconBox(

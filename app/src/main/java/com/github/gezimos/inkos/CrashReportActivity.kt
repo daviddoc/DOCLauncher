@@ -30,10 +30,11 @@ class CrashReportActivity : AppCompatActivity() {
     private var pkgName: String = ""
     private var pkgVersion: String = ""
     private var crashSheet: ComposeBottomSheetHost? = null
+    private var recoveryTriggered: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+
         setContentView(FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -42,9 +43,18 @@ class CrashReportActivity : AppCompatActivity() {
         })
 
         pkgName = getString(R.string.app_name)
-        pkgVersion = this.packageManager.getPackageInfo(this.packageName, 0).versionName.toString()
+        pkgVersion = runCatching {
+            this.packageManager.getPackageInfo(this.packageName, 0).versionName.orEmpty()
+        }.getOrDefault("")
 
-        crashSheet = ComposeBottomSheetHost(this)
+        crashSheet = ComposeBottomSheetHost(this).also { host ->
+            host.onDismissed = {
+                if (!recoveryTriggered && !isFinishing) {
+                    recoveryTriggered = true
+                    restartApp()
+                }
+            }
+        }
         crashSheet?.show {
             val prefs = com.github.gezimos.inkos.data.Prefs(this@CrashReportActivity)
             val isDark = prefs.appTheme == com.github.gezimos.inkos.data.Constants.Theme.Dark
@@ -59,11 +69,33 @@ class CrashReportActivity : AppCompatActivity() {
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { restartApp(); crashSheet?.dismiss() }) {
+                        TextButton(onClick = {
+                            if (!recoveryTriggered) {
+                                recoveryTriggered = true
+                                crashSheet?.onDismissed = null
+                                crashSheet?.dismiss()
+                                restartApp()
+                            }
+                        }) {
                             Text(getString(R.string.acra_dont_send), color = Theme.colors.text)
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = { sendCrashReport(this@CrashReportActivity); crashSheet?.dismiss() }) {
+                        TextButton(onClick = {
+                            if (!recoveryTriggered) {
+                                recoveryTriggered = true
+                                crashSheet?.onDismissed = null
+                                clearCrashLoopState()
+                                crashSheet?.dismiss()
+                                val sent = runCatching {
+                                    sendCrashReport(this@CrashReportActivity)
+                                }.isSuccess
+                                if (sent) {
+                                    finish()
+                                } else {
+                                    restartApp()
+                                }
+                            }
+                        }) {
                             Text(getString(R.string.acra_send_report), color = Theme.colors.text)
                         }
                     }
@@ -73,6 +105,7 @@ class CrashReportActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        crashSheet?.onDismissed = null
         crashSheet?.dismiss()
         super.onDestroy()
     }
@@ -89,14 +122,21 @@ class CrashReportActivity : AppCompatActivity() {
         emailSender.sendCrashReport(context, crashReportContent, crashFileUris, subject, recipient)
     }
 
-    private fun restartApp() {
+    private fun clearCrashLoopState() {
         try {
             getSharedPreferences(CrashHandler.CRASH_LOOP_PREFS, MODE_PRIVATE)
-                .edit().clear().apply()
+                .edit().clear().commit()
         } catch (_: Exception) {}
+    }
+
+    private fun restartApp() {
+        clearCrashLoopState()
 
         val intent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_HOME)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            putExtra(MainActivity.EXTRA_CRASH_RECOVERY, true)
         }
         startActivity(intent)
         finish()

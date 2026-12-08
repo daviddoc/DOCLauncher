@@ -85,10 +85,12 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectCity(city: SavedCity) {
+        val cityChanged = _uiState.value.activeCity?.id != city.id
         repository.setActiveCityId(city.id)
         _uiState.update {
             it.copy(
                 activeCity = city,
+                snapshot = if (cityChanged) null else it.snapshot,
                 showCitySheet = false,
                 errorMessage = null
             )
@@ -106,11 +108,13 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun addAndSelectCity(city: SavedCity) {
+        val cityChanged = _uiState.value.activeCity?.id != city.id
         val updated = repository.addCity(city)
         _uiState.update {
             it.copy(
                 cities = updated,
                 activeCity = city,
+                snapshot = if (cityChanged) null else it.snapshot,
                 showCitySheet = false,
                 citySearchQuery = "",
                 citySearchResults = emptyList(),

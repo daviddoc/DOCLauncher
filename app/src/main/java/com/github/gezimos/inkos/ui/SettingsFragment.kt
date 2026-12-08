@@ -5,6 +5,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -33,9 +34,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.InvertColors
 import androidx.compose.material.icons.rounded.Bookmarks
@@ -75,7 +78,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -278,6 +284,50 @@ class SettingsFragment : Fragment() {
             requireContext().contentResolver.takePersistableUriPermission(
                 it, Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
+        }
+    }
+
+    // Native Folder Home Widget picker (Storage Access Framework, zero broad permissions)
+    private var pendingFolderWidgetId: String? = null
+    private val folderWidgetPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        val widgetId = pendingFolderWidgetId
+        pendingFolderWidgetId = null
+        if (uri == null || widgetId == null) return@registerForActivityResult
+        val ctx = context ?: return@registerForActivityResult
+        try {
+            ctx.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: Exception) {
+            // Some providers may not grant persistable permission flags; continue cleanly
+        }
+        val entry = viewModel.homeUiState.value.homeWidgets.firstOrNull { it.id == widgetId }
+            ?: return@registerForActivityResult
+        val displayName = com.github.gezimos.inkos.helper.FolderWidgetHelper.resolveTreeDisplayName(ctx, uri)
+        val existingConfig = entry.folderWidget ?: com.github.gezimos.inkos.data.FolderWidgetConfig()
+        val updatedConfig = existingConfig.copy(
+            treeUri = uri.toString(),
+            folderDisplayName = displayName
+        )
+        viewModel.updateHomeWidget(entry.copy(folderWidget = updatedConfig))
+    }
+
+    private fun launchFolderPickerForWidget(widgetId: String) {
+        pendingFolderWidgetId = widgetId
+        try {
+            folderWidgetPickerLauncher.launch(null)
+        } catch (_: Exception) {
+            pendingFolderWidgetId = null
+            context?.let { ctx ->
+                android.widget.Toast.makeText(
+                    ctx,
+                    ctx.getString(R.string.folder_widget_picker_unavailable),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 
@@ -1138,62 +1188,155 @@ class SettingsFragment : Fragment() {
             stringResource(R.string.left), stringResource(R.string.center), stringResource(R.string.right)
         )
 
+        val isDeviceLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        var selectedSpacingLandscape by remember(isDeviceLandscape) { mutableStateOf(isDeviceLandscape) }
+
+        val verticalModeLabel = stringResource(R.string.home_spacing_mode_vertical)
+        val horizontalModeLabel = stringResource(R.string.home_spacing_mode_horizontal)
+        val activeModeLabel = if (selectedSpacingLandscape) horizontalModeLabel else verticalModeLabel
+
+        val activeTopMargin = if (selectedSpacingLandscape) homeUiState.topWidgetMarginLand else homeUiState.topWidgetMargin
+        val activeBottomMargin = if (selectedSpacingLandscape) homeUiState.bottomWidgetMarginLand else homeUiState.bottomWidgetMargin
+        val activeSideMargin = if (selectedSpacingLandscape) homeUiState.homeSideMarginLand else homeUiState.homeSideMargin
+        val activeClockDateGap = if (selectedSpacingLandscape) homeUiState.homeClockDateGapLand else homeUiState.homeClockDateGap
+        val activeClockAppsGap = if (selectedSpacingLandscape) homeUiState.homeClockAppsGapLand else homeUiState.homeClockAppsGap
+        val activeAppPadding = if (selectedSpacingLandscape) homeUiState.textPaddingSizeLand else homeUiState.textPaddingSize
+        val activeAppsWidgetGap = if (selectedSpacingLandscape) homeUiState.homeAppsWidgetGapLand else homeUiState.homeAppsWidgetGap
+        val activeAppsYOffset = if (selectedSpacingLandscape) homeUiState.homeAppsYOffsetLand else homeUiState.homeAppsYOffset
+        val activeMaxYOffset = if (selectedSpacingLandscape == isDeviceLandscape) {
+            homeUiState.maxHomeAppsYOffset.coerceAtLeast(80)
+        } else {
+            Constants.MAX_HOME_APPS_Y_OFFSET
+        }
+
         Column(modifier = Modifier.fillMaxWidth()) {
             SettingsTitle(text = stringResource(R.string.home_spacing_section), fontSize = titleFontSize)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(
+                        width = 1.5.dp,
+                        color = Theme.colors.text,
+                        shape = RoundedCornerShape(10.dp)
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    Triple(false, verticalModeLabel, "home_spacing_mode_vertical"),
+                    Triple(true, horizontalModeLabel, "home_spacing_mode_horizontal")
+                ).forEach { (isLandTab, label, tag) ->
+                    val isSelected = selectedSpacingLandscape == isLandTab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .background(if (isSelected) Theme.colors.text else Color.Transparent)
+                            .clickable { selectedSpacingLandscape = isLandTab }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag(tag),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) Theme.colors.background else Theme.colors.text,
+                            fontSize = if (titleFontSize.isSpecified) (titleFontSize.value * 0.9f).sp else 15.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             SettingsSelect(
-                title = stringResource(R.string.top_widget_margin), option = "${homeUiState.topWidgetMargin}dp", fontSize = titleFontSize,
+                title = stringResource(R.string.top_widget_margin), option = "${activeTopMargin}dp", fontSize = titleFontSize,
                 description = stringResource(R.string.desc_top_widget_margin),
                 onClick = {
-                    dialogBuilder.showSliderDialog(requireContext(), getString(R.string.top_widget_margin),
-                        0, Constants.MAX_TOP_WIDGET_MARGIN, homeUiState.topWidgetMargin, liveUpdate = true) { viewModel.setTopWidgetMargin(it) }
+                    dialogBuilder.showSliderDialog(
+                        requireContext(),
+                        "${getString(R.string.top_widget_margin)} ($activeModeLabel)",
+                        0, Constants.MAX_TOP_WIDGET_MARGIN, activeTopMargin, liveUpdate = true
+                    ) { viewModel.setTopWidgetMargin(it, selectedSpacingLandscape) }
                 }
             )
             SettingsSelect(
-                title = stringResource(R.string.home_clock_date_gap), option = "${homeUiState.homeClockDateGap}dp", fontSize = titleFontSize,
-                description = stringResource(R.string.desc_home_clock_date_gap),
-                onClick = {
-                    dialogBuilder.showSliderDialog(requireContext(), getString(R.string.home_clock_date_gap),
-                        0, Constants.MAX_CLOCK_DATE_GAP, homeUiState.homeClockDateGap, liveUpdate = true) { viewModel.setHomeClockDateGap(it) }
-                }
-            )
-            SettingsSelect(
-                title = stringResource(R.string.home_clock_apps_gap), option = "${homeUiState.homeClockAppsGap}dp", fontSize = titleFontSize,
-                description = stringResource(R.string.desc_home_clock_apps_gap),
-                onClick = {
-                    dialogBuilder.showSliderDialog(requireContext(), getString(R.string.home_clock_apps_gap),
-                        0, Constants.MAX_CLOCK_APPS_GAP, homeUiState.homeClockAppsGap, liveUpdate = true) { viewModel.setHomeClockAppsGap(it) }
-                }
-            )
-            SettingsSelect(
-                title = stringResource(R.string.app_padding_size), option = "${homeUiState.textPaddingSize}dp", fontSize = titleFontSize,
-                description = stringResource(R.string.desc_app_padding),
-                onClick = {
-                    dialogBuilder.showSliderDialog(requireContext(), getString(R.string.app_padding_size),
-                        Constants.MIN_TEXT_PADDING, Constants.MAX_TEXT_PADDING, homeUiState.textPaddingSize, liveUpdate = true) { viewModel.setTextPaddingSize(it) }
-                }
-            )
-            SettingsSelect(
-                title = stringResource(R.string.home_apps_widget_gap), option = "${homeUiState.homeAppsWidgetGap}dp", fontSize = titleFontSize,
-                description = stringResource(R.string.desc_home_apps_widget_gap),
-                onClick = {
-                    dialogBuilder.showSliderDialog(requireContext(), getString(R.string.home_apps_widget_gap),
-                        0, Constants.MAX_APPS_WIDGET_GAP, homeUiState.homeAppsWidgetGap, liveUpdate = true) { viewModel.setHomeAppsWidgetGap(it) }
-                }
-            )
-            SettingsSelect(
-                title = stringResource(R.string.bottom_widget_margin), option = "${homeUiState.bottomWidgetMargin}dp", fontSize = titleFontSize,
+                title = stringResource(R.string.bottom_widget_margin), option = "${activeBottomMargin}dp", fontSize = titleFontSize,
                 description = stringResource(R.string.desc_bottom_widget_margin),
                 onClick = {
-                    dialogBuilder.showSliderDialog(requireContext(), getString(R.string.bottom_widget_margin),
-                        0, Constants.MAX_BOTTOM_WIDGET_MARGIN, homeUiState.bottomWidgetMargin, liveUpdate = true) { viewModel.setBottomWidgetMargin(it) }
+                    dialogBuilder.showSliderDialog(
+                        requireContext(),
+                        "${getString(R.string.bottom_widget_margin)} ($activeModeLabel)",
+                        0, Constants.MAX_BOTTOM_WIDGET_MARGIN, activeBottomMargin, liveUpdate = true
+                    ) { viewModel.setBottomWidgetMargin(it, selectedSpacingLandscape) }
                 }
             )
             SettingsSelect(
-                title = stringResource(R.string.home_apps_y_offset), option = "${homeUiState.homeAppsYOffset}dp", fontSize = titleFontSize,
+                title = stringResource(R.string.home_side_margin), option = "${activeSideMargin}dp", fontSize = titleFontSize,
+                description = stringResource(R.string.desc_home_side_margin),
+                onClick = {
+                    dialogBuilder.showSliderDialog(
+                        requireContext(),
+                        "${getString(R.string.home_side_margin)} ($activeModeLabel)",
+                        0, Constants.MAX_HOME_SIDE_MARGIN, activeSideMargin, liveUpdate = true
+                    ) { viewModel.setHomeSideMargin(it, selectedSpacingLandscape) }
+                }
+            )
+            SettingsSelect(
+                title = stringResource(R.string.home_clock_date_gap), option = "${activeClockDateGap}dp", fontSize = titleFontSize,
+                description = stringResource(R.string.desc_home_clock_date_gap),
+                onClick = {
+                    dialogBuilder.showSliderDialog(
+                        requireContext(),
+                        "${getString(R.string.home_clock_date_gap)} ($activeModeLabel)",
+                        0, Constants.MAX_CLOCK_DATE_GAP, activeClockDateGap, liveUpdate = true
+                    ) { viewModel.setHomeClockDateGap(it, selectedSpacingLandscape) }
+                }
+            )
+            SettingsSelect(
+                title = stringResource(R.string.home_clock_apps_gap), option = "${activeClockAppsGap}dp", fontSize = titleFontSize,
+                description = stringResource(R.string.desc_home_clock_apps_gap),
+                onClick = {
+                    dialogBuilder.showSliderDialog(
+                        requireContext(),
+                        "${getString(R.string.home_clock_apps_gap)} ($activeModeLabel)",
+                        0, Constants.MAX_CLOCK_APPS_GAP, activeClockAppsGap, liveUpdate = true
+                    ) { viewModel.setHomeClockAppsGap(it, selectedSpacingLandscape) }
+                }
+            )
+            SettingsSelect(
+                title = stringResource(R.string.app_padding_size), option = "${activeAppPadding}dp", fontSize = titleFontSize,
+                description = stringResource(R.string.desc_app_padding),
+                onClick = {
+                    dialogBuilder.showSliderDialog(
+                        requireContext(),
+                        "${getString(R.string.app_padding_size)} ($activeModeLabel)",
+                        Constants.MIN_TEXT_PADDING, Constants.MAX_TEXT_PADDING, activeAppPadding, liveUpdate = true
+                    ) { viewModel.setTextPaddingSize(it, selectedSpacingLandscape) }
+                }
+            )
+            SettingsSelect(
+                title = stringResource(R.string.home_apps_widget_gap), option = "${activeAppsWidgetGap}dp", fontSize = titleFontSize,
+                description = stringResource(
+                    if (selectedSpacingLandscape) R.string.desc_home_apps_widget_gap_land
+                    else R.string.desc_home_apps_widget_gap
+                ),
+                onClick = {
+                    dialogBuilder.showSliderDialog(
+                        requireContext(),
+                        "${getString(R.string.home_apps_widget_gap)} ($activeModeLabel)",
+                        0, Constants.MAX_APPS_WIDGET_GAP, activeAppsWidgetGap, liveUpdate = true
+                    ) { viewModel.setHomeAppsWidgetGap(it, selectedSpacingLandscape) }
+                }
+            )
+            SettingsSelect(
+                title = stringResource(R.string.home_apps_y_offset), option = "${activeAppsYOffset}dp", fontSize = titleFontSize,
                 description = stringResource(R.string.desc_home_y_offset),
                 onClick = {
-                    dialogBuilder.showSliderDialog(requireContext(), getString(R.string.home_apps_y_offset),
-                        Constants.MIN_HOME_APPS_Y_OFFSET, homeUiState.maxHomeAppsYOffset, homeUiState.homeAppsYOffset, liveUpdate = true) { viewModel.setHomeAppsYOffset(it) }
+                    dialogBuilder.showSliderDialog(
+                        requireContext(),
+                        "${getString(R.string.home_apps_y_offset)} ($activeModeLabel)",
+                        Constants.MIN_HOME_APPS_Y_OFFSET, activeMaxYOffset, activeAppsYOffset, liveUpdate = true
+                    ) { viewModel.setHomeAppsYOffset(it, selectedSpacingLandscape) }
                 }
             )
             SettingsTitle(text = stringResource(R.string.android_system_bars_section), fontSize = titleFontSize)
@@ -2733,8 +2876,7 @@ class SettingsFragment : Fragment() {
             widgets = uiState.homeWidgets,
             activeIndex = uiState.activeHomeWidgetIndex,
             onSelectActive = { idx -> viewModel.setActiveHomeWidgetIndex(idx) },
-            onMoveUp = { idx -> viewModel.moveHomeWidget(idx, idx - 1) },
-            onMoveDown = { idx -> viewModel.moveHomeWidget(idx, idx + 1) },
+            onMoveWidget = { from, to -> viewModel.moveHomeWidget(from, to) },
             onConfigure = { entry -> navigateTo(SettingsRoute.WidgetConfig(entry.id)) },
             onRemove = { entry -> viewModel.removeHomeWidget(entry.id) },
             onAddShortcutSpace = {
@@ -2743,6 +2885,12 @@ class SettingsFragment : Fragment() {
                 val entry = com.github.gezimos.inkos.data.HomeWidgetSerializer.newShortcutSpace(defaultTitle)
                 viewModel.addHomeWidget(entry, makeActive = true)
                 navigateTo(SettingsRoute.WidgetConfig(entry.id))
+            },
+            onAddFolderWidget = {
+                val entry = com.github.gezimos.inkos.data.HomeWidgetSerializer.newFolderWidget()
+                viewModel.addHomeWidget(entry, makeActive = true)
+                navigateTo(SettingsRoute.WidgetConfig(entry.id))
+                launchFolderPickerForWidget(entry.id)
             },
             onAddAndroidWidget = {
                 openAndroidWidgetPickerForEntry(targetEntryId = null, oldWidgetId = -1)
@@ -2983,6 +3131,23 @@ class SettingsFragment : Fragment() {
                     },
                     onMarginEndChange = { e ->
                         viewModel.updateAndroidWidgetGeometry(entry.id, entry.androidWidgetHeight, entry.androidWidgetMarginStart, e)
+                    },
+                    onRemove = {
+                        viewModel.removeHomeWidget(entry.id)
+                        navigateBack()
+                    }
+                )
+            }
+
+            com.github.gezimos.inkos.data.HomeWidgetKind.FOLDER -> {
+                val config = entry.folderWidget ?: com.github.gezimos.inkos.data.FolderWidgetConfig()
+                com.github.gezimos.inkos.ui.compose.FolderWidgetConfigContent(
+                    config = config,
+                    onConfigChange = { updatedConfig ->
+                        viewModel.updateHomeWidget(entry.copy(folderWidget = updatedConfig))
+                    },
+                    onPickFolderClick = {
+                        launchFolderPickerForWidget(entry.id)
                     },
                     onRemove = {
                         viewModel.removeHomeWidget(entry.id)

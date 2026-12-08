@@ -81,6 +81,34 @@ object GestureHelper {
         return inX && inY
     }
 
+    @Volatile var verticalScrollExclusionLeft = 0f
+    @Volatile var verticalScrollExclusionTop = 0f
+    @Volatile var verticalScrollExclusionRight = 0f
+    @Volatile var verticalScrollExclusionBottom = 0f
+
+    fun setVerticalScrollExclusion(left: Float, top: Float, right: Float, bottom: Float) {
+        verticalScrollExclusionLeft = left
+        verticalScrollExclusionTop = top
+        verticalScrollExclusionRight = right
+        verticalScrollExclusionBottom = bottom
+    }
+
+    fun clearVerticalScrollExclusion() {
+        verticalScrollExclusionLeft = 0f
+        verticalScrollExclusionTop = 0f
+        verticalScrollExclusionRight = 0f
+        verticalScrollExclusionBottom = 0f
+    }
+
+    fun isInVerticalScrollExclusion(x: Float, y: Float): Boolean {
+        val h = verticalScrollExclusionBottom - verticalScrollExclusionTop
+        if (h <= 0f) return false
+        val w = verticalScrollExclusionRight - verticalScrollExclusionLeft
+        val inY = y >= verticalScrollExclusionTop && y <= verticalScrollExclusionBottom
+        val inX = if (w > 0f) (x >= verticalScrollExclusionLeft && x <= verticalScrollExclusionRight) else true
+        return inX && inY
+    }
+
     fun notifyWidgetSwiped() {
         lastWidgetSwipeTime = System.currentTimeMillis()
         lastElementClickTime = lastWidgetSwipeTime
@@ -441,6 +469,7 @@ fun Modifier.gestureHelper(
 
                 // Vertical-dominant check
                 if (abs(totalDiffX) > abs(totalDiffY)) return false
+                if (GestureHelper.isInVerticalScrollExclusion(e1.x, e1.y)) return false
 
                 val diffFromLastPageMove = e2.y - lastPageMoveY
                 if (abs(diffFromLastPageMove) > currentPageMoveThresholdPx.value) {
@@ -502,6 +531,9 @@ fun Modifier.gestureHelper(
                         }
                     } else {
                         // Vertical swipe dominates
+                        if (GestureHelper.isInVerticalScrollExclusion(event1.x, event1.y)) {
+                            return false
+                        }
                         val hasAnyLongSwipeCallbacks =
                             currentOnSwipeUp.value != null ||
                             currentOnSwipeDown.value != null ||

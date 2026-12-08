@@ -348,7 +348,8 @@ fun SunArcDiagram(
             )
         )
 
-        if (progress != null) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        if (progress != null && progress.isFinite()) {
             val clamped = progress.coerceIn(0f, 1f)
             // Solid elapsed daylight arc
             drawArc(
@@ -383,10 +384,12 @@ fun MoonPhaseGlyph(
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
         val r = size.minDimension * 0.42f
         val c = center
         val strokeW = (size.minDimension * 0.065f).coerceIn(1.8f, 3.5f)
-        val p = ((phaseFraction % 1.0) + 1.0) % 1.0
+        val safeFraction = if (phaseFraction.isFinite()) phaseFraction else 0.0
+        val p = ((safeFraction % 1.0) + 1.0) % 1.0
 
         // Base dark circle (outline only)
         drawCircle(color = backgroundColor, radius = r, center = c)
@@ -430,10 +433,12 @@ fun MonochromeSparkline(
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
-        if (values.size < 2) return@Canvas
-        val minVal = values.minOrNull() ?: 0.0
-        val maxVal = values.maxOrNull() ?: 1.0
-        val range = (maxVal - minVal).takeIf { it > 0.001 } ?: 1.0
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        val safeValues = values.map { if (it.isFinite()) it else 0.0 }
+        if (safeValues.size < 2) return@Canvas
+        val minVal = safeValues.minOrNull() ?: 0.0
+        val maxVal = safeValues.maxOrNull() ?: 1.0
+        val range = (maxVal - minVal).takeIf { it.isFinite() && it > 0.001 } ?: 1.0
         val padY = size.height * 0.16f
         val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
 
@@ -447,9 +452,9 @@ fun MonochromeSparkline(
 
         if (isBarStyle) {
             val maxBarRef = maxOf(maxVal, 1.0)
-            val slotW = size.width / values.size
+            val slotW = size.width / safeValues.size
             val barW = (slotW * 0.55f).coerceAtLeast(3f)
-            values.forEachIndexed { idx, v ->
+            safeValues.forEachIndexed { idx, v ->
                 val norm = (v / maxBarRef).coerceIn(0.0, 1.0).toFloat()
                 val h = (norm * (size.height - padY)).coerceAtLeast(if (v > 0) 3f else 0f)
                 val x = idx * slotW + (slotW - barW) / 2f
@@ -462,9 +467,9 @@ fun MonochromeSparkline(
                 }
             }
         } else {
-            val stepX = size.width / (values.size - 1).coerceAtLeast(1)
+            val stepX = size.width / (safeValues.size - 1).coerceAtLeast(1)
             val path = Path()
-            values.forEachIndexed { idx, v ->
+            safeValues.forEachIndexed { idx, v ->
                 val x = idx * stepX
                 val y = size.height - padY - (((v - minVal) / range).toFloat() * usableH)
                 if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
@@ -475,7 +480,7 @@ fun MonochromeSparkline(
                 style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
             // First & peak dots for crisp e-ink legibility
-            val firstY = size.height - padY - (((values.first() - minVal) / range).toFloat() * usableH)
+            val firstY = size.height - padY - (((safeValues.first() - minVal) / range).toFloat() * usableH)
             drawCircle(color = inkColor, radius = 4.5f, center = Offset(0f, firstY))
         }
     }

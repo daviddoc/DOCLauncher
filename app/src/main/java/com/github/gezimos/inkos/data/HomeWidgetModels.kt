@@ -12,7 +12,8 @@ enum class HomeWidgetKind {
     PAGE_DOTS,
     ANDROID_WIDGET,
     SHORTCUT_SPACE,
-    WEATHER;
+    WEATHER,
+    FOLDER;
 
     fun toBottomWidgetTypeValue(): String = when (this) {
         QUOTE -> Constants.BottomWidgetType.Quote.value
@@ -23,6 +24,7 @@ enum class HomeWidgetKind {
         ANDROID_WIDGET -> Constants.BottomWidgetType.AndroidWidget.value
         SHORTCUT_SPACE -> Constants.BottomWidgetType.ShortcutSpace.value
         WEATHER -> Constants.BottomWidgetType.Weather.value
+        FOLDER -> Constants.BottomWidgetType.Folder.value
     }
 
     companion object {
@@ -35,6 +37,7 @@ enum class HomeWidgetKind {
             Constants.BottomWidgetType.AndroidWidget.value -> ANDROID_WIDGET
             Constants.BottomWidgetType.ShortcutSpace.value -> SHORTCUT_SPACE
             Constants.BottomWidgetType.Weather.value -> WEATHER
+            Constants.BottomWidgetType.Folder.value -> FOLDER
             else -> null
         }
     }
@@ -78,6 +81,30 @@ data class ShortcutSpaceConfig(
     fun resolvedLabelAlignment(): Int = (labelAlignment ?: 1).coerceIn(0, 2)
 }
 
+enum class FolderSortOrder {
+    NAME,
+    MODIFIED_DESC,
+    TYPE
+}
+
+data class FolderWidgetConfig(
+    val title: String = "",
+    val treeUri: String = "",
+    val folderDisplayName: String = "",
+    val sortOrder: FolderSortOrder = FolderSortOrder.NAME,
+    val showHiddenFiles: Boolean = false,
+    val showFileDetails: Boolean = true,
+    val showFoldersFirst: Boolean = true,
+    val fontSizeSp: Int = 14,
+    val maxHeightDp: Int = 260
+) {
+    fun resolvedTitle(fallback: String): String =
+        title.ifBlank { folderDisplayName.ifBlank { fallback } }
+
+    fun resolvedSortOrder(): FolderSortOrder =
+        sortOrder ?: FolderSortOrder.NAME
+}
+
 data class HomeWidgetEntry(
     val id: String = UUID.randomUUID().toString(),
     val kind: HomeWidgetKind = HomeWidgetKind.QUOTE,
@@ -86,7 +113,8 @@ data class HomeWidgetEntry(
     val androidWidgetHeight: Int = Constants.DEFAULT_ANDROID_WIDGET_HEIGHT,
     val androidWidgetMarginStart: Int = Constants.DEFAULT_ANDROID_WIDGET_MARGIN,
     val androidWidgetMarginEnd: Int = Constants.DEFAULT_ANDROID_WIDGET_MARGIN,
-    val shortcutSpace: ShortcutSpaceConfig? = null
+    val shortcutSpace: ShortcutSpaceConfig? = null,
+    val folderWidget: FolderWidgetConfig? = null
 )
 
 object HomeWidgetSerializer {
@@ -107,10 +135,12 @@ object HomeWidgetSerializer {
             val parsed: List<HomeWidgetEntry>? = gson.fromJson(json, listType)
             parsed?.map { entry ->
                 // Defend against Gson null fields on older schemas
-                if (entry.kind == HomeWidgetKind.SHORTCUT_SPACE && entry.shortcutSpace == null) {
-                    entry.copy(shortcutSpace = ShortcutSpaceConfig())
-                } else {
-                    entry
+                when {
+                    entry.kind == HomeWidgetKind.SHORTCUT_SPACE && entry.shortcutSpace == null ->
+                        entry.copy(shortcutSpace = ShortcutSpaceConfig())
+                    entry.kind == HomeWidgetKind.FOLDER && entry.folderWidget == null ->
+                        entry.copy(folderWidget = FolderWidgetConfig())
+                    else -> entry
                 }
             }
         } catch (_: Exception) {
@@ -135,6 +165,7 @@ object HomeWidgetSerializer {
                 )
             )
             HomeWidgetKind.SHORTCUT_SPACE -> listOf(newShortcutSpace())
+            HomeWidgetKind.FOLDER -> listOf(newFolderWidget())
             else -> listOf(newSystemWidget(kind))
         }
     }
@@ -169,6 +200,14 @@ object HomeWidgetSerializer {
             id = UUID.randomUUID().toString(),
             kind = HomeWidgetKind.SHORTCUT_SPACE,
             shortcutSpace = ShortcutSpaceConfig(title = title)
+        )
+    }
+
+    fun newFolderWidget(title: String = ""): HomeWidgetEntry {
+        return HomeWidgetEntry(
+            id = UUID.randomUUID().toString(),
+            kind = HomeWidgetKind.FOLDER,
+            folderWidget = FolderWidgetConfig(title = title)
         )
     }
 }

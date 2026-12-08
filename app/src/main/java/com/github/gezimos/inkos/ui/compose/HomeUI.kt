@@ -204,8 +204,6 @@ fun HomeUI(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     }
 
-    val topOffset = statusBarPadding + state.topWidgetMargin.dp
-    val bottomPadDp = navBarPadding + state.bottomWidgetMargin.dp
     val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     val cutoutPadding = if (isPreview) androidx.compose.foundation.layout.PaddingValues(0.dp) else WindowInsets.displayCutout.asPaddingValues()
     val navBarInsetsPadding = if (isPreview || !state.showNavigationBar) androidx.compose.foundation.layout.PaddingValues(0.dp) else WindowInsets.navigationBars.asPaddingValues()
@@ -228,25 +226,35 @@ fun HomeUI(
             .fillMaxSize()
             .onGloballyPositioned { rootHeightPx = it.size.height.toFloat() }
     ) {
-        val isTabletLandscape = !isPreview &&
-            maxWidth > maxHeight &&
+        val isLandscape = !isPreview && maxWidth > maxHeight
+        val isTabletLandscape = isLandscape &&
             maxWidth >= 600.dp &&
             minOf(maxWidth, maxHeight) >= 480.dp
+        val activeState = remember(state, isLandscape) {
+            state.resolveSpacingForOrientation(isLandscape)
+        }
+        val topOffset = statusBarPadding + activeState.topWidgetMargin.dp
+        val bottomPadDp = navBarPadding + activeState.bottomWidgetMargin.dp
+        val baseHorizontalPad = activeState.homeSideMargin.dp.scaled(screenScale)
         if (!isPreview) {
             val wallpaperPath = prefs.inkosWallpaperPath
-            val inkosBitmap by produceState<Bitmap?>(initialValue = null, key1 = wallpaperPath) {
-                value = if (wallpaperPath.isNullOrBlank()) {
-                    null
-                } else {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        decodeSampledWallpaperBitmap(wallpaperPath, context)
+            val initialWallpaper = remember(wallpaperPath) {
+                getCachedWallpaperImageBitmap(wallpaperPath, context)
+            }
+            var inkosWallpaper by remember(wallpaperPath) {
+                mutableStateOf(initialWallpaper)
+            }
+            if (!wallpaperPath.isNullOrBlank() && inkosWallpaper == null) {
+                LaunchedEffect(wallpaperPath) {
+                    inkosWallpaper = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        loadAndCacheWallpaperImageBitmap(wallpaperPath, context)
                     }
                 }
             }
-            val loadedBitmap = inkosBitmap
-            if (loadedBitmap != null && !loadedBitmap.isRecycled) {
+            val loadedWallpaper = inkosWallpaper
+            if (loadedWallpaper != null) {
                 Image(
-                    bitmap = loadedBitmap.asImageBitmap(),
+                    bitmap = loadedWallpaper,
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxSize(),
@@ -353,11 +361,10 @@ fun HomeUI(
 
         var headerHeightDp by remember { mutableStateOf(48.dp) }
         val appsTopDp = (if (hasHeader) topOffset + headerHeightDp else topOffset) +
-            state.homeClockAppsGap.dp + state.homeAppsYOffset.dp
+            activeState.homeClockAppsGap.dp + activeState.homeAppsYOffset.dp
 
         if (isTabletLandscape) {
-            val baseHorizontalPad = 36.dp.scaled(screenScale)
-            val columnGap = maxOf(28.dp.scaled(screenScale), state.homeAppsWidgetGap.dp)
+            val columnGap = activeState.homeAppsWidgetGap.dp
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -376,14 +383,14 @@ fun HomeUI(
                             .fillMaxWidth()
                             .onGloballyPositioned { headerHeightDp = with(density) { it.size.height.toDp() } }
                             .testTag("home_tablet_clock_row"),
-                        contentAlignment = when (state.clockAlignment) {
+                        contentAlignment = when (activeState.clockAlignment) {
                             0 -> Alignment.CenterStart
                             2 -> Alignment.CenterEnd
                             else -> Alignment.Center
                         }
                     ) {
                         HomeHeader(
-                            state = state,
+                            state = activeState,
                             onClockClick = callbacks.onClockClick,
                             onDateClick = callbacks.onDateClick,
                             onBatteryClick = callbacks.onBatteryClick,
@@ -392,11 +399,11 @@ fun HomeUI(
                             modifier = Modifier,
                             isClockFocused = showDpadMode && focusZone == FocusZone.CLOCK,
                             isDateFocused = showDpadMode && focusZone == FocusZone.DATE,
-                            showTextIslands = state.textIslands,
+                            showTextIslands = activeState.textIslands,
                             showEditMode = showEditMode
                         )
                     }
-                    Spacer(modifier = Modifier.height(state.homeClockAppsGap.dp))
+                    Spacer(modifier = Modifier.height(activeState.homeClockAppsGap.dp))
                 }
 
                 // Row 2 (Bottom): Two Columns — Left: Favorites, Right: Widget
@@ -413,7 +420,7 @@ fun HomeUI(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .offset(y = state.homeAppsYOffset.dp)
+                            .offset(y = activeState.homeAppsYOffset.dp)
                             .onGloballyPositioned { coordinates ->
                                 val bounds = coordinates.boundsInRoot()
                                 appsBottomPx = bounds.bottom
@@ -423,7 +430,7 @@ fun HomeUI(
                         contentAlignment = Alignment.Center
                     ) {
                         HomeAppsPager(
-                            state = state,
+                            state = activeState,
                             callbacks = callbacks,
                             selectedAppId = selectedAppId,
                             showDpadMode = showDpadMode,
@@ -459,21 +466,21 @@ fun HomeUI(
                         horizontalAlignment = alignment,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        if (state.showMediaWidget && state.mediaInfo != null) {
+                        if (activeState.showMediaWidget && activeState.mediaInfo != null) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .onGloballyPositioned { mediaBlockHeightPx = it.size.height.toFloat() }
-                                    .then(if (state.widgetDebugBorder) Modifier.border(1.dp, Color.White) else Modifier),
+                                    .then(if (activeState.widgetDebugBorder) Modifier.border(1.dp, Color.White) else Modifier),
                                 horizontalAlignment = alignment
                             ) {
                                 HomeMediaWidget(
-                                    state = state,
+                                    state = activeState,
                                     callbacks = callbacks,
                                     selectedButtonIndex = if (showDpadMode && focusZone == FocusZone.MEDIA_WIDGET) selectedMediaButton else null,
-                                    showTextIslands = state.textIslands,
-                                    textIslandsInverted = state.textIslandsInverted,
-                                    textIslandsShape = state.textIslandsShape,
+                                    showTextIslands = activeState.textIslands,
+                                    textIslandsInverted = activeState.textIslandsInverted,
+                                    textIslandsShape = activeState.textIslandsShape,
                                     showEditMode = showEditMode
                                 )
                             }
@@ -484,7 +491,7 @@ fun HomeUI(
 
                         if (activeWidgetEntry != null || showEditMode) {
                             HomeWidgetSlot(
-                                state = state,
+                                state = activeState,
                                 callbacks = callbacks,
                                 activeWidgetEntry = activeWidgetEntry,
                                 hasMultipleHomeWidgets = hasMultipleHomeWidgets,
@@ -506,11 +513,11 @@ fun HomeUI(
                     .fillMaxWidth()
                     .align(headerAlign)
                     .offset(y = topOffset)
-                    .padding(horizontal = 32.dp.scaled(screenScale))
+                    .padding(start = baseHorizontalPad + safeStartInset, end = baseHorizontalPad + safeEndInset)
                     .onGloballyPositioned { headerHeightDp = with(density) { it.size.height.toDp() } }
             ) {
                 HomeHeader(
-                    state = state,
+                    state = activeState,
                     onClockClick = callbacks.onClockClick,
                     onDateClick = callbacks.onDateClick,
                     onBatteryClick = callbacks.onBatteryClick,
@@ -519,7 +526,7 @@ fun HomeUI(
                     modifier = Modifier,
                     isClockFocused = showDpadMode && focusZone == FocusZone.CLOCK,
                     isDateFocused = showDpadMode && focusZone == FocusZone.DATE,
-                    showTextIslands = state.textIslands,
+                    showTextIslands = activeState.textIslands,
                     showEditMode = showEditMode
                 )
             }
@@ -528,7 +535,7 @@ fun HomeUI(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .padding(horizontal = 32.dp.scaled(screenScale))
+                    .padding(start = baseHorizontalPad + safeStartInset, end = baseHorizontalPad + safeEndInset)
                     .offset(y = appsTopDp)
                     .onGloballyPositioned { coordinates ->
                         val bounds = coordinates.boundsInParent()
@@ -538,7 +545,7 @@ fun HomeUI(
                 contentAlignment = Alignment.Center
             ) {
                 HomeAppsPager(
-                    state = state,
+                    state = activeState,
                     callbacks = callbacks,
                     selectedAppId = selectedAppId,
                     showDpadMode = showDpadMode,
@@ -547,19 +554,19 @@ fun HomeUI(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (state.pageIndicatorVisible && state.totalPages > 1 && !hideSidePageDots) {
+                if (activeState.pageIndicatorVisible && activeState.totalPages > 1 && !hideSidePageDots) {
                     PageIndicator(
-                        currentPage = state.currentPage,
-                        totalPages = state.totalPages,
+                        currentPage = activeState.currentPage,
+                        totalPages = activeState.totalPages,
                         color = Theme.colors.text,
-                        showTextIslands = state.textIslands,
-                        textIslandsInverted = state.textIslandsInverted,
-                        textIslandsShape = state.textIslandsShape,
-                        dotSize = state.pageIndicatorDotSize.dp.scaled(screenScale),
-                        dotSpacing = (state.pageIndicatorDotSize * 0.8f).dp.scaled(screenScale),
-                        borderWidth = (state.pageIndicatorDotSize / 6f).dp.scaled(screenScale),
+                        showTextIslands = activeState.textIslands,
+                        textIslandsInverted = activeState.textIslandsInverted,
+                        textIslandsShape = activeState.textIslandsShape,
+                        dotSize = activeState.pageIndicatorDotSize.dp.scaled(screenScale),
+                        dotSpacing = (activeState.pageIndicatorDotSize * 0.8f).dp.scaled(screenScale),
+                        borderWidth = (activeState.pageIndicatorDotSize / 6f).dp.scaled(screenScale),
                         modifier = Modifier
-                            .align(if (state.homeAlignment == 2) Alignment.CenterStart else Alignment.CenterEnd)
+                            .align(if (activeState.homeAlignment == 2) Alignment.CenterStart else Alignment.CenterEnd)
                     )
                 }
             }
@@ -569,22 +576,22 @@ fun HomeUI(
                 appsBottomPx,
                 mediaBlockHeightPx,
                 bottomPadDp,
-                state.homeAppsWidgetGap,
+                activeState.homeAppsWidgetGap,
                 density,
                 screenScale,
-                state.showMediaWidget,
-                state.mediaInfo,
-                state.hideHomeApps
+                activeState.showMediaWidget,
+                activeState.mediaInfo,
+                activeState.hideHomeApps
             ) {
-                val hasMedia = state.showMediaWidget && state.mediaInfo != null
-                if (rootHeightPx > 0f && appsBottomPx > 0f && !state.hideHomeApps) {
+                val hasMedia = activeState.showMediaWidget && activeState.mediaInfo != null
+                if (rootHeightPx > 0f && appsBottomPx > 0f && !activeState.hideHomeApps) {
                     val bottomPadPx = with(density) { bottomPadDp.toPx() }
-                    val gapPx = with(density) { state.homeAppsWidgetGap.dp.toPx() }
+                    val gapPx = with(density) { activeState.homeAppsWidgetGap.dp.toPx() }
                     val mediaPx = if (hasMedia) mediaBlockHeightPx + with(density) { 8.dp.scaled(screenScale).toPx() } else 0f
                     val availablePx = rootHeightPx - appsBottomPx - bottomPadPx - mediaPx - gapPx
                     val minSafePx = with(density) { 56.dp.toPx() }
                     with(density) { availablePx.coerceAtLeast(minSafePx).toDp() }
-                } else if (rootHeightPx > 0f && state.hideHomeApps) {
+                } else if (rootHeightPx > 0f && activeState.hideHomeApps) {
                     val bottomPadPx = with(density) { bottomPadDp.toPx() }
                     val mediaPx = if (hasMedia) mediaBlockHeightPx + with(density) { 8.dp.scaled(screenScale).toPx() } else 0f
                     val availablePx = (rootHeightPx * 0.42f) - bottomPadPx - mediaPx
@@ -604,22 +611,22 @@ fun HomeUI(
                 horizontalAlignment = alignment,
                 verticalArrangement = Arrangement.Bottom
             ) {
-                if (state.showMediaWidget && state.mediaInfo != null) {
+                if (activeState.showMediaWidget && activeState.mediaInfo != null) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 32.dp.scaled(screenScale))
+                            .padding(start = baseHorizontalPad + safeStartInset, end = baseHorizontalPad + safeEndInset)
                             .onGloballyPositioned { mediaBlockHeightPx = it.size.height.toFloat() }
-                            .then(if (state.widgetDebugBorder) Modifier.border(1.dp, Color.White) else Modifier),
+                            .then(if (activeState.widgetDebugBorder) Modifier.border(1.dp, Color.White) else Modifier),
                         horizontalAlignment = alignment
                     ) {
                         HomeMediaWidget(
-                            state = state,
+                            state = activeState,
                             callbacks = callbacks,
                             selectedButtonIndex = if (showDpadMode && focusZone == FocusZone.MEDIA_WIDGET) selectedMediaButton else null,
-                            showTextIslands = state.textIslands,
-                            textIslandsInverted = state.textIslandsInverted,
-                            textIslandsShape = state.textIslandsShape,
+                            showTextIslands = activeState.textIslands,
+                            textIslandsInverted = activeState.textIslandsInverted,
+                            textIslandsShape = activeState.textIslandsShape,
                             showEditMode = showEditMode
                         )
                     }
@@ -630,7 +637,7 @@ fun HomeUI(
 
                 if (activeWidgetEntry != null || showEditMode) {
                     HomeWidgetSlot(
-                        state = state,
+                        state = activeState,
                         callbacks = callbacks,
                         activeWidgetEntry = activeWidgetEntry,
                         hasMultipleHomeWidgets = hasMultipleHomeWidgets,
@@ -640,7 +647,7 @@ fun HomeUI(
                         showEditMode = showEditMode,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 32.dp.scaled(screenScale))
+                            .padding(start = baseHorizontalPad + safeStartInset, end = baseHorizontalPad + safeEndInset)
                             .then(
                                 if (maxWidgetHeightDp != Dp.Unspecified) {
                                     Modifier.height(maxWidgetHeightDp)
@@ -655,12 +662,12 @@ fun HomeUI(
         
         // Edit mode: drag cue handles + overlay
         if (showEditMode) {
-            // Top cue — drag to adjust top widget margin
+            // Top cue — drag to adjust top widget margin (for active orientation)
             DragCueHandle(
-                currentValueDp = state.topWidgetMargin,
+                currentValueDp = activeState.topWidgetMargin,
                 minValueDp = 0,
                 maxValueDp = Constants.MAX_TOP_WIDGET_MARGIN,
-                onValueChanged = callbacks.onTopMarginDrag,
+                onValueChanged = { callbacks.onTopMarginDrag(it, isLandscape) },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset(y = topOffset + headerHeightDp)
@@ -668,21 +675,21 @@ fun HomeUI(
 
             if (!isTabletLandscape) {
                 DragCueHandle(
-                    currentValueDp = state.homeAppsYOffset,
+                    currentValueDp = activeState.homeAppsYOffset,
                     minValueDp = Constants.MIN_HOME_APPS_Y_OFFSET,
-                    maxValueDp = state.maxHomeAppsYOffset,
-                    onValueChanged = callbacks.onAppsYOffsetDrag,
+                    maxValueDp = activeState.maxHomeAppsYOffset,
+                    onValueChanged = { callbacks.onAppsYOffsetDrag(it, isLandscape) },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .offset(y = appsTopDp)
                 )
 
-                val bottomWidgetHeightDp = with(density) { state.bottomWidgetHeightPx.toDp() }
+                val bottomWidgetHeightDp = with(density) { activeState.bottomWidgetHeightPx.toDp() }
                 DragCueHandle(
-                    currentValueDp = state.bottomWidgetMargin,
+                    currentValueDp = activeState.bottomWidgetMargin,
                     minValueDp = 0,
                     maxValueDp = Constants.MAX_BOTTOM_WIDGET_MARGIN,
-                    onValueChanged = callbacks.onBottomMarginDrag,
+                    onValueChanged = { callbacks.onBottomMarginDrag(it, isLandscape) },
                     invertDirection = true,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -691,10 +698,10 @@ fun HomeUI(
                 )
             } else {
                 DragCueHandle(
-                    currentValueDp = state.bottomWidgetMargin,
+                    currentValueDp = activeState.bottomWidgetMargin,
                     minValueDp = 0,
                     maxValueDp = Constants.MAX_BOTTOM_WIDGET_MARGIN,
-                    onValueChanged = callbacks.onBottomMarginDrag,
+                    onValueChanged = { callbacks.onBottomMarginDrag(it, isLandscape) },
                     invertDirection = true,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -861,7 +868,7 @@ private fun HomeWidgetSlot(
                 }
             }
             com.github.gezimos.inkos.data.HomeWidgetKind.EVENTS -> {
-                EventsBlock(
+                HomeEventsWidgetBlock(
                     state = state,
                     callbacks = callbacks,
                     onBottomWidgetClick = callbacks.onBottomWidgetClick,
@@ -995,6 +1002,21 @@ private fun HomeWidgetSlot(
                     isFocused = showDpadMode && focusZone == FocusZone.QUOTE,
                     showEditMode = showEditMode,
                     fontFamily = weatherFontFamily
+                )
+            }
+            com.github.gezimos.inkos.data.HomeWidgetKind.FOLDER -> {
+                val folderConfig = activeWidgetEntry.folderWidget
+                    ?: com.github.gezimos.inkos.data.FolderWidgetConfig()
+                val folderFontFamily = remember(state.quoteFont, state.quoteCustomFontPath) {
+                    state.quoteFont.getFont(context, state.quoteCustomFontPath)?.let { FontFamily(it) } ?: FontFamily.Default
+                }
+                HomeFolderWidgetBlock(
+                    entry = activeWidgetEntry,
+                    config = folderConfig,
+                    onConfigureClick = { callbacks.onEditActiveWidget(activeWidgetEntry) },
+                    isFocused = showDpadMode && focusZone == FocusZone.QUOTE,
+                    showEditMode = showEditMode,
+                    fontFamily = folderFontFamily
                 )
             }
             null -> {
@@ -2959,430 +2981,6 @@ private fun TotalUsageBlock(
         )
     }
 }
-@Composable
-private fun EventsBlock(
-    state: HomeUiRenderState,
-    callbacks: HomeUiCallbacks,
-    onBottomWidgetClick: () -> Unit,
-    isEditMode: Boolean = false,
-    isFocused: Boolean = false,
-    showTextIslands: Boolean = false
-) {
-    val context = LocalContext.current
-    LocalDensity.current
-    val scaledQuoteSize = state.quoteSize * rememberScreenScale()
-    val highlightColor = Theme.colors.text
-    val islandBackgroundColor = if (state.textIslandsInverted) Theme.colors.background else Theme.colors.text
-    val islandTextColor = if (state.textIslandsInverted) Theme.colors.text else Theme.colors.background
-    val focusBackgroundColor = if (showTextIslands) (if (state.textIslandsInverted) Theme.colors.text else Theme.colors.background) else highlightColor
-    val focusTextColor = if (showTextIslands) (if (state.textIslandsInverted) Theme.colors.background else Theme.colors.text) else Theme.colors.background
-    val textColor = when {
-        isFocused && showTextIslands -> focusTextColor
-        isFocused -> Theme.colors.background
-        showTextIslands -> islandTextColor
-        else -> Color(state.textColor)
-    }
-    val quoteTypeface = remember(state.quoteFont, state.quoteCustomFontPath) {
-        state.quoteFont.getFont(context, state.quoteCustomFontPath)
-    }
-    val quoteFontFamily = quoteTypeface?.let { FontFamily(it) } ?: FontFamily.Default
-    val blockAlignment = when (state.quoteAlignment) {
-        0 -> Alignment.Start
-        2 -> Alignment.End
-        else -> Alignment.CenterHorizontally
-    }
-    val defaultQuoteSize = remember { context.resources.getDimensionPixelSize(R.dimen.default_quote_size) / context.resources.displayMetrics.scaledDensity }
-    val iconScale = if (defaultQuoteSize > 0) state.quoteSize / defaultQuoteSize else 1f
-    val iconButtonSize = (36 * iconScale).dp
-    val buttonShape = remember(state.textIslandsShape) {
-        ShapeHelper.getRoundedCornerShape(
-            textIslandsShape = state.textIslandsShape,
-            pillRadius = iconButtonSize / 2,
-            roundedRadius = 8.dp
-        )
-    }
-    val bgShape = remember(state.textIslandsShape) {
-        ShapeHelper.getRoundedCornerShape(
-            textIslandsShape = state.textIslandsShape,
-            pillRadius = 50.dp
-        )
-    }
-
-    val isRightAligned = state.quoteAlignment == 2
-    val textAlign = when (state.quoteAlignment) {
-        2 -> TextAlign.End
-        1 -> TextAlign.Center
-        else -> TextAlign.Start
-    }
-
-    // Shared composable lambdas to avoid duplication
-    val hideControls = state.eventsHideControls
-    val calendarIcon: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .size(iconButtonSize)
-                .background(Theme.colors.background, buttonShape)
-                .border(1.5.dp, textColor, buttonShape)
-                .clip(buttonShape)
-                .then(if (isEditMode) Modifier else Modifier.clickableNoRipple(callbacks.onEventsCalendarClick)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.CalendarMonth,
-                contentDescription = stringResource(R.string.events_choose_calendar),
-                tint = textColor,
-                modifier = Modifier.size((iconButtonSize * 0.6f))
-            )
-        }
-    }
-
-    val chevronSize = (28 * iconScale).dp
-    val chevrons: @Composable () -> Unit = {
-        val canPrev = state.eventsIndex > 0 && state.eventsList.isNotEmpty()
-        val canNext = state.eventsIndex < state.eventsList.size - 1 && state.eventsList.isNotEmpty()
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.ChevronLeft,
-                contentDescription = stringResource(R.string.cd_previous_event),
-                tint = if (canPrev) textColor else textColor.copy(alpha = 0.4f),
-                modifier = Modifier
-                    .size(chevronSize)
-                    .clip(androidx.compose.ui.graphics.RectangleShape)
-                    .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }
-                    .then(
-                        when {
-                            isEditMode -> Modifier
-                            canPrev -> Modifier.combinedClickable(
-                                interactionSource = null,
-                                indication = null,
-                                onClick = {
-                                    try { VibrationHelper.trigger(VibrationHelper.Effect.SOFT) } catch (_: Exception) {}
-                                    GestureHelper.notifyElementClicked()
-                                    callbacks.onEventsPrevClick()
-                                },
-                                onLongClick = {
-                                    try { VibrationHelper.trigger(VibrationHelper.Effect.SELECT) } catch (_: Exception) {}
-                                    GestureHelper.notifyElementClicked()
-                                    callbacks.onEventsFirstClick()
-                                }
-                            )
-                            else -> Modifier.clickableNoRipple { }
-                        }
-                    )
-            )
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = stringResource(R.string.cd_next_event),
-                tint = if (canNext) textColor else textColor.copy(alpha = 0.4f),
-                modifier = Modifier
-                    .size(chevronSize)
-                    .clip(androidx.compose.ui.graphics.RectangleShape)
-                    .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }
-                    .then(
-                        when {
-                            isEditMode -> Modifier
-                            canNext -> Modifier.combinedClickable(
-                                interactionSource = null,
-                                indication = null,
-                                onClick = {
-                                    try { VibrationHelper.trigger(VibrationHelper.Effect.SOFT) } catch (_: Exception) {}
-                                    GestureHelper.notifyElementClicked()
-                                    callbacks.onEventsNextClick()
-                                },
-                                onLongClick = {
-                                    try { VibrationHelper.trigger(VibrationHelper.Effect.SELECT) } catch (_: Exception) {}
-                                    GestureHelper.notifyElementClicked()
-                                    callbacks.onEventsLastClick()
-                                }
-                            )
-                            else -> Modifier.clickableNoRipple { }
-                        }
-                    )
-            )
-        }
-    }
-
-    val handleEventsDrag = !isEditMode && state.eventsList.size > 1
-    androidx.compose.runtime.DisposableEffect(handleEventsDrag) {
-        if (!handleEventsDrag) {
-            GestureHelper.exclusionY = 0f
-            GestureHelper.exclusionHeight = 0f
-        }
-        onDispose {
-            GestureHelper.exclusionY = 0f
-            GestureHelper.exclusionHeight = 0f
-        }
-    }
-
-    val eventsDensity = LocalDensity.current
-    val eventThresholdPx = with(eventsDensity) { 40.dp.toPx() }
-    val eventsShortThresholdPx by androidx.compose.runtime.rememberUpdatedState(
-        with(eventsDensity) { state.widgetSwipeThreshold.dp.toPx() }
-    )
-    val eventsLongThresholdPx by androidx.compose.runtime.rememberUpdatedState(
-        with(eventsDensity) { state.widgetLongSwipeThreshold.dp.toPx() }
-    )
-    val eventsMinLongGapPx by androidx.compose.runtime.rememberUpdatedState(
-        with(eventsDensity) { Constants.MIN_WIDGET_LONG_SWIPE_GAP.dp.toPx() }
-    )
-    val latestEventsState by androidx.compose.runtime.rememberUpdatedState(state)
-    val latestEventsCallbacks by androidx.compose.runtime.rememberUpdatedState(callbacks)
-    var eventsDragTotal by remember { mutableFloatStateOf(0f) }
-    var eventsLastStage by remember {
-        mutableStateOf(com.github.gezimos.inkos.data.WidgetSwipeStage.NONE)
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (isFocused || showTextIslands) {
-                    val bgColor = when {
-                        isFocused && showTextIslands -> focusBackgroundColor
-                        isFocused -> highlightColor
-                        else -> islandBackgroundColor
-                    }
-                    Modifier.background(bgColor, bgShape).padding(horizontal = 8.dp, vertical = 4.dp)
-                } else {
-                    Modifier
-                }
-            )
-            .onGloballyPositioned { coords ->
-                if (handleEventsDrag) {
-                    val pos = coords.positionInRoot()
-                    GestureHelper.exclusionY = pos.y
-                    GestureHelper.exclusionHeight = coords.size.height.toFloat()
-                } else {
-                    GestureHelper.exclusionY = 0f
-                    GestureHelper.exclusionHeight = 0f
-                }
-            }
-            .then(
-                if (handleEventsDrag) {
-                    Modifier.draggable(
-                        state = rememberDraggableState { delta ->
-                            eventsDragTotal += delta
-                            val effLong = com.github.gezimos.inkos.data.WidgetSwipeClassifier.effectiveLongThreshold(
-                                eventsShortThresholdPx,
-                                eventsLongThresholdPx,
-                                eventsMinLongGapPx
-                            )
-                            val absDrag = abs(eventsDragTotal)
-                            val stage = when {
-                                absDrag >= effLong -> com.github.gezimos.inkos.data.WidgetSwipeStage.LONG
-                                absDrag >= eventThresholdPx -> com.github.gezimos.inkos.data.WidgetSwipeStage.SHORT
-                                else -> com.github.gezimos.inkos.data.WidgetSwipeStage.NONE
-                            }
-                            if (stage != eventsLastStage) {
-                                when (stage) {
-                                    com.github.gezimos.inkos.data.WidgetSwipeStage.SHORT -> {
-                                        try { VibrationHelper.trigger(VibrationHelper.Effect.SOFT) } catch (_: Exception) {}
-                                    }
-                                    com.github.gezimos.inkos.data.WidgetSwipeStage.LONG -> {
-                                        try { VibrationHelper.trigger(VibrationHelper.Effect.CLICK) } catch (_: Exception) {}
-                                    }
-                                    com.github.gezimos.inkos.data.WidgetSwipeStage.NONE -> Unit
-                                }
-                                eventsLastStage = stage
-                            }
-                        },
-                        orientation = Orientation.Horizontal,
-                        onDragStarted = {
-                            eventsDragTotal = 0f
-                            eventsLastStage = com.github.gezimos.inkos.data.WidgetSwipeStage.NONE
-                        },
-                        onDragStopped = {
-                            val totalDx = eventsDragTotal
-                            eventsDragTotal = 0f
-                            eventsLastStage = com.github.gezimos.inkos.data.WidgetSwipeStage.NONE
-
-                            val curState = latestEventsState
-                            val curCallbacks = latestEventsCallbacks
-                            val effLong = com.github.gezimos.inkos.data.WidgetSwipeClassifier.effectiveLongThreshold(
-                                eventsShortThresholdPx,
-                                eventsLongThresholdPx,
-                                eventsMinLongGapPx
-                            )
-                            val absDrag = abs(totalDx)
-                            when {
-                                absDrag >= effLong -> {
-                                    GestureHelper.notifyElementClicked()
-                                    GestureHelper.notifyWidgetSwiped()
-                                    if (totalDx < 0f) curCallbacks.onSwipeLeft() else curCallbacks.onSwipeRight()
-                                }
-                                totalDx < 0f && curState.eventsIndex < curState.eventsList.size - 1 && absDrag >= eventThresholdPx -> {
-                                    GestureHelper.notifyElementClicked()
-                                    curCallbacks.onEventsNextClick()
-                                }
-                                totalDx > 0f && curState.eventsIndex > 0 && absDrag >= eventThresholdPx -> {
-                                    GestureHelper.notifyElementClicked()
-                                    curCallbacks.onEventsPrevClick()
-                                }
-                                else -> {
-                                    val outcome = com.github.gezimos.inkos.data.WidgetSwipeClassifier.classify(
-                                        totalDragPx = totalDx,
-                                        widgetCount = curState.homeWidgets.size,
-                                        activeIndex = curState.activeHomeWidgetIndex,
-                                        infiniteScroll = curState.widgetInfiniteScroll,
-                                        shortThresholdPx = eventsShortThresholdPx,
-                                        longThresholdPx = eventsLongThresholdPx,
-                                        minGapPx = eventsMinLongGapPx
-                                    )
-                                    when (outcome) {
-                                        com.github.gezimos.inkos.data.WidgetSwipeOutcome.NEXT_WIDGET -> {
-                                            GestureHelper.notifyElementClicked()
-                                            GestureHelper.notifyWidgetSwiped()
-                                            curCallbacks.onNextHomeWidget()
-                                        }
-                                        com.github.gezimos.inkos.data.WidgetSwipeOutcome.PREV_WIDGET -> {
-                                            GestureHelper.notifyElementClicked()
-                                            GestureHelper.notifyWidgetSwiped()
-                                            curCallbacks.onPrevHomeWidget()
-                                        }
-                                        com.github.gezimos.inkos.data.WidgetSwipeOutcome.SCREEN_SWIPE_LEFT -> {
-                                            GestureHelper.notifyElementClicked()
-                                            GestureHelper.notifyWidgetSwiped()
-                                            curCallbacks.onSwipeLeft()
-                                        }
-                                        com.github.gezimos.inkos.data.WidgetSwipeOutcome.SCREEN_SWIPE_RIGHT -> {
-                                            GestureHelper.notifyElementClicked()
-                                            GestureHelper.notifyWidgetSwiped()
-                                            curCallbacks.onSwipeRight()
-                                        }
-                                        com.github.gezimos.inkos.data.WidgetSwipeOutcome.NONE -> Unit
-                                    }
-                                }
-                            }
-                        }
-                    )
-                } else Modifier
-            )
-            .clickableNoRipple(onBottomWidgetClick),
-        horizontalArrangement = if (isRightAligned) Arrangement.End else Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (!hideControls) {
-            if (isRightAligned) chevrons() else calendarIcon()
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .then(if (hideControls) Modifier else Modifier.padding(start = 16.dp, end = 16.dp))
-                .then(
-                    when {
-                        isEditMode -> Modifier
-                        !state.hasCalendarPermission -> Modifier.clickableNoRipple(callbacks.onEventsGrantPermissionClick)
-                        state.eventsList.isNotEmpty() -> Modifier.clickableNoRipple {
-                            val event = state.eventsList.getOrNull(state.eventsIndex.coerceIn(0, state.eventsList.size - 1))
-                                ?: state.eventsList.first()
-                            callbacks.onEventsEventClick(event)
-                        }
-                        else -> Modifier
-                    }
-                ),
-            horizontalAlignment = blockAlignment
-        ) {
-            when {
-                !state.hasCalendarPermission -> {
-                    Text(
-                        text = stringResource(R.string.events_grant_permission) + " " + stringResource(R.string.events_grant_permission_subtitle),
-                        style = TextStyle(
-                            color = textColor,
-                            fontSize = scaledQuoteSize.sp,
-                            fontFamily = quoteFontFamily,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                state.eventsCalendarId == -1L -> {
-                    Text(
-                        text = stringResource(R.string.events_no_calendar),
-                        style = TextStyle(
-                            color = textColor,
-                            fontSize = scaledQuoteSize.sp,
-                            fontFamily = quoteFontFamily
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                state.eventsList.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.events_no_events),
-                        style = TextStyle(
-                            color = textColor,
-                            fontSize = scaledQuoteSize.sp,
-                            fontFamily = quoteFontFamily
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                else -> {
-                    val event = state.eventsList.getOrNull(state.eventsIndex.coerceIn(0, state.eventsList.size - 1))
-                        ?: state.eventsList.first()
-                    val dateStr = formatEventDate(event.beginTime)
-                    val locationStr = event.location?.takeIf { it.isNotBlank() }
-                    val titleLine = buildString {
-                        append(dateStr)
-                        if (locationStr != null) append(" • ").append(locationStr)
-                    }
-                    Text(
-                        text = titleLine,
-                        style = TextStyle(
-                            color = textColor,
-                            fontSize = (scaledQuoteSize * 0.75f).sp,
-                            fontFamily = quoteFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = textAlign
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = event.title.ifBlank { stringResource(R.string.events_no_events) },
-                        style = TextStyle(
-                            color = textColor.copy(alpha = 0.9f),
-                            fontSize = (scaledQuoteSize * 0.95f).sp,
-                            fontFamily = quoteFontFamily,
-                            textAlign = textAlign
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        if (!hideControls) {
-            if (isRightAligned) calendarIcon() else chevrons()
-        }
-    }
-}
-
-private fun formatEventDate(beginTime: Long): String {
-    val cal = java.util.Calendar.getInstance()
-    cal.timeInMillis = beginTime
-    val today = java.util.Calendar.getInstance()
-    val isToday = cal.get(java.util.Calendar.YEAR) == today.get(java.util.Calendar.YEAR) &&
-            cal.get(java.util.Calendar.DAY_OF_YEAR) == today.get(java.util.Calendar.DAY_OF_YEAR)
-    return if (isToday) {
-        java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(beginTime))
-            .let { "Today $it" }
-    } else {
-        java.text.SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(java.util.Date(beginTime))
-    }
-}
-
 internal fun Constants.ShortcutIcon.toImageVector(): ImageVector = when (this) {
     Constants.ShortcutIcon.Search -> Icons.Rounded.Search
     Constants.ShortcutIcon.Phone -> Icons.Rounded.Phone
@@ -3918,6 +3516,62 @@ private fun HomeMediaWidget(
         }
     }
 }
+@Volatile private var cachedWallpaperKey: String? = null
+@Volatile private var cachedWallpaperBitmap: Bitmap? = null
+@Volatile private var cachedWallpaperImageBitmap: androidx.compose.ui.graphics.ImageBitmap? = null
+private val wallpaperCacheLock = Any()
+
+private fun buildWallpaperCacheKey(path: String, file: java.io.File, context: android.content.Context): String {
+    val dm = context.resources.displayMetrics
+    val targetW = dm.widthPixels.coerceAtLeast(720)
+    val targetH = dm.heightPixels.coerceAtLeast(720)
+    return "$path:${file.lastModified()}:${targetW}x$targetH"
+}
+
+private fun getCachedWallpaperImageBitmap(
+    path: String?,
+    context: android.content.Context
+): androidx.compose.ui.graphics.ImageBitmap? {
+    if (path.isNullOrBlank()) return null
+    val file = java.io.File(path)
+    if (!file.isFile) return null
+    val key = buildWallpaperCacheKey(path, file, context)
+    synchronized(wallpaperCacheLock) {
+        val bmp = cachedWallpaperBitmap
+        if (cachedWallpaperKey == key && bmp != null && !bmp.isRecycled) {
+            return cachedWallpaperImageBitmap ?: bmp.asImageBitmap().also {
+                cachedWallpaperImageBitmap = it
+            }
+        }
+    }
+    return null
+}
+
+private fun loadAndCacheWallpaperImageBitmap(
+    path: String,
+    context: android.content.Context
+): androidx.compose.ui.graphics.ImageBitmap? {
+    val file = java.io.File(path)
+    if (!file.isFile) return null
+    val key = buildWallpaperCacheKey(path, file, context)
+    synchronized(wallpaperCacheLock) {
+        val existingBmp = cachedWallpaperBitmap
+        if (cachedWallpaperKey == key && existingBmp != null && !existingBmp.isRecycled) {
+            return cachedWallpaperImageBitmap ?: existingBmp.asImageBitmap().also {
+                cachedWallpaperImageBitmap = it
+            }
+        }
+    }
+    val decoded = decodeSampledWallpaperBitmap(path, context) ?: return null
+    val imageBitmap = decoded.asImageBitmap()
+    synchronized(wallpaperCacheLock) {
+        cachedWallpaperKey = key
+        cachedWallpaperBitmap = decoded
+        cachedWallpaperImageBitmap = imageBitmap
+    }
+    return imageBitmap
+}
+
 private fun decodeSampledWallpaperBitmap(path: String, context: android.content.Context): Bitmap? {
     val file = java.io.File(path)
     if (!file.isFile) return null
@@ -5272,12 +4926,22 @@ data class HomeUiRenderState(
     val homeClockDateGap: Int = 6,
     val homeClockAppsGap: Int = 48,
     val homeAppsWidgetGap: Int = 16,
+    val homeSideMargin: Int = Constants.DEFAULT_HOME_SIDE_MARGIN,
     val showStatusBar: Boolean = false,
     val showNavigationBar: Boolean = false,
     val pageIndicatorVisible: Boolean,
     val pageIndicatorColor: Int,
     val pageIndicatorDotSize: Float = 12f,
     val appPadding: Int,
+    // Landscape-specific Home spacing
+    val topWidgetMarginLand: Int = topWidgetMargin,
+    val bottomWidgetMarginLand: Int = bottomWidgetMargin,
+    val homeClockDateGapLand: Int = homeClockDateGap,
+    val homeClockAppsGapLand: Int = homeClockAppsGap,
+    val homeAppsWidgetGapLand: Int = maxOf(28, homeAppsWidgetGap),
+    val homeAppsYOffsetLand: Int = homeAppsYOffset,
+    val appPaddingLand: Int = appPadding,
+    val homeSideMarginLand: Int = Constants.DEFAULT_HOME_SIDE_MARGIN_LAND,
     val appTextSize: Float,
     val hideHomeApps: Boolean,
     // New fields
@@ -5349,7 +5013,26 @@ data class HomeUiRenderState(
     val homeWeatherCity: com.github.gezimos.inkos.data.weather.SavedCity? = null,
     val homeWeatherSnapshot: com.github.gezimos.inkos.data.weather.WeatherSnapshot? = null,
     val weatherTempUnit: com.github.gezimos.inkos.data.weather.TemperatureUnit = com.github.gezimos.inkos.data.weather.TemperatureUnit.CELSIUS
-)
+) {
+    /**
+     * Resolves active Home spacing fields for the requested screen orientation.
+     * In portrait mode returns this state unchanged; in landscape mode substitutes
+     * the independently configured landscape spacing values.
+     */
+    fun resolveSpacingForOrientation(isLandscape: Boolean): HomeUiRenderState {
+        if (!isLandscape) return this
+        return copy(
+            topWidgetMargin = topWidgetMarginLand,
+            bottomWidgetMargin = bottomWidgetMarginLand,
+            homeClockDateGap = homeClockDateGapLand,
+            homeClockAppsGap = homeClockAppsGapLand,
+            homeAppsWidgetGap = homeAppsWidgetGapLand,
+            homeAppsYOffset = homeAppsYOffsetLand,
+            appPadding = appPaddingLand,
+            homeSideMargin = homeSideMarginLand
+        )
+    }
+}
 data class HomeUiCallbacks(
     val onAppClick: (HomeAppUiState) -> Unit,
     val onAppLongClick: (HomeAppUiState) -> Unit,
@@ -5382,9 +5065,9 @@ data class HomeUiCallbacks(
     val onAndroidWidgetHeightChange: (Int) -> Unit = {},
     val onAndroidWidgetMarginStartChange: (Int) -> Unit = {},
     val onAndroidWidgetMarginEndChange: (Int) -> Unit = {},
-    val onTopMarginDrag: (Int) -> Unit = {},
-    val onAppsYOffsetDrag: (Int) -> Unit = {},
-    val onBottomMarginDrag: (Int) -> Unit = {},
+    val onTopMarginDrag: (Int, Boolean) -> Unit = { _, _ -> },
+    val onAppsYOffsetDrag: (Int, Boolean) -> Unit = { _, _ -> },
+    val onBottomMarginDrag: (Int, Boolean) -> Unit = { _, _ -> },
     val onWidgetSwipeUp: () -> Unit = {},
     val onWidgetSwipeDown: () -> Unit = {}
 )
@@ -5427,14 +5110,15 @@ internal fun HomeScreenPreview(preset: ThemePreset, isDark: Boolean) {
         }.take(appsPerPage)
         val isEvents = preset.bottomWidgetType == "events"
         val fakeEventList = if (isEvents) {
+            val nowMs = System.currentTimeMillis()
             listOf(
                 com.github.gezimos.inkos.helper.CalendarEventsHelper.CalendarEvent(
                     eventId = 1L, title = "Team Standup", location = null,
-                    beginTime = 1704362400000L, endTime = 1704366000000L,
+                    beginTime = nowMs + 3_600_000L, endTime = nowMs + 7_200_000L,
                 ),
                 com.github.gezimos.inkos.helper.CalendarEventsHelper.CalendarEvent(
                     eventId = 2L, title = "Lunch", location = null,
-                    beginTime = 1704376800000L, endTime = 1704380400000L,
+                    beginTime = nowMs + 86_400_000L, endTime = nowMs + 90_000_000L,
                 ),
             )
         } else emptyList()

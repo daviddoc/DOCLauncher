@@ -184,7 +184,10 @@ fun AppsDrawerLayout(
         }
     }
     LaunchedEffect(iconHeight, density) {
-        prefs.cachedDrawerIconSizePx = with(density) { iconHeight.toPx().toInt() }.coerceAtLeast(1)
+        val actualIconPx = with(density) { (iconHeight * 1.25f).toPx().toInt() }.coerceAtLeast(1)
+        if (prefs.cachedDrawerIconSizePx != actualIconPx) {
+            prefs.cachedDrawerIconSizePx = actualIconPx
+        }
     }
 
     val rowHeightPx = remember(iconHeight, uiState.appDrawerGap, density) {

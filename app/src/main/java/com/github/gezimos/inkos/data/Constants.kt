@@ -100,12 +100,15 @@ object Constants {
     const val SEPARATOR_DOTS = "com.inkos.separator.dots"
     fun isSeparator(pkg: String) = pkg.startsWith("com.inkos.separator.")
 
-    // Max widget margins & home vertical spacing gaps
+    // Max widget margins & home spacing gaps
     const val MAX_TOP_WIDGET_MARGIN = 200
     const val MAX_BOTTOM_WIDGET_MARGIN = 200
     const val MAX_CLOCK_DATE_GAP = 48
     const val MAX_CLOCK_APPS_GAP = 240
     const val MAX_APPS_WIDGET_GAP = 200
+    const val MAX_HOME_SIDE_MARGIN = 120
+    const val DEFAULT_HOME_SIDE_MARGIN = 32
+    const val DEFAULT_HOME_SIDE_MARGIN_LAND = 36
 
     // Home widget swipe gesture bounds (dp)
     const val MIN_WIDGET_SWIPE_THRESHOLD = 36
@@ -233,6 +236,16 @@ object Constants {
         const val HOME_CLOCK_DATE_GAP = "home_clock_date_gap"
         const val HOME_CLOCK_APPS_GAP = "home_clock_apps_gap"
         const val HOME_APPS_WIDGET_GAP = "home_apps_widget_gap"
+        const val HOME_SIDE_MARGIN = "home_side_margin"
+        // Landscape-specific Home spacing keys
+        const val TOP_WIDGET_MARGIN_LAND = "top_widget_margin_land"
+        const val BOTTOM_WIDGET_MARGIN_LAND = "bottom_widget_margin_land"
+        const val HOME_CLOCK_DATE_GAP_LAND = "home_clock_date_gap_land"
+        const val HOME_CLOCK_APPS_GAP_LAND = "home_clock_apps_gap_land"
+        const val HOME_APPS_WIDGET_GAP_LAND = "home_apps_widget_gap_land"
+        const val HOME_APPS_Y_OFFSET_LAND = "home_apps_y_offset_land"
+        const val TEXT_PADDING_SIZE_LAND = "text_padding_size_land"
+        const val HOME_SIDE_MARGIN_LAND = "home_side_margin_land"
         const val BOOKMARKS_URL = "bookmarks_url"
         const val BOOKMARKS_SHOW_FOLDER_ICONS = "bookmarks_show_folder_icons"
         const val BOOKMARKS_SHOW_BOOKMARK_ICONS = "bookmarks_show_bookmark_icons"
@@ -281,7 +294,8 @@ object Constants {
         TotalUsage("total_usage"),
         PageDots("page_dots"),
         ShortcutSpace("shortcut_space"),
-        Weather("weather")
+        Weather("weather"),
+        Folder("folder")
     }
 
     enum class NotificationIndicator(val symbol: String, val label: String, val isSuperscript: Boolean) {
@@ -456,28 +470,25 @@ object Constants {
         Custom;
 
         fun getFont(context: Context, customPath: String? = null): Typeface? {
-            val prefs = Prefs(context)
-            return when (this) {
-                System -> getTrueSystemFont()
+            if (this == System) return getTrueSystemFont()
+            if (this == Custom) {
+                val path = customPath ?: Prefs(context).customFontPath
+                if (path.isNullOrBlank()) return getTrueSystemFont()
+                val file = java.io.File(path)
+                if (!file.exists()) return getTrueSystemFont()
+                val cacheKey = "custom:$path:${file.lastModified()}"
+                typefaceCache[cacheKey]?.let { return it }
+                return try {
+                    Typeface.createFromFile(path).also { typefaceCache[cacheKey] = it }
+                } catch (_: Exception) {
+                    getTrueSystemFont()
+                }
+            }
+            typefaceCache[name]?.let { return it }
+            val loaded = when (this) {
                 Shortstack -> ResourcesCompat.getFont(context, R.font.shortstack)
                 PublicSans -> ResourcesCompat.getFont(context, R.font.publicsans)
                 Vollkorn -> ResourcesCompat.getFont(context, R.font.vollkorn)
-                Custom -> {
-                    val path = customPath ?: prefs.customFontPath
-                    if (!path.isNullOrBlank()) {
-                        val file = java.io.File(path)
-                        if (file.exists()) {
-                            try {
-                                Typeface.createFromFile(path)
-                            } catch (_: Exception) {
-                                getTrueSystemFont()
-                            }
-                        } else {
-                            getTrueSystemFont()
-                        }
-                    } else getTrueSystemFont()
-                }
-
                 SpaceGrotesk -> ResourcesCompat.getFont(context, R.font.spacegrotesk)
                 PlusJakarta -> ResourcesCompat.getFont(context, R.font.plusjakartasansaitalic)
                 Merriweather -> ResourcesCompat.getFont(context, R.font.merriweather)
@@ -486,7 +497,10 @@ object Constants {
                 Iosevka -> ResourcesCompat.getFont(context, R.font.iosevka)
                 DejaVuSansMono -> ResourcesCompat.getFont(context, R.font.dejavusansmono)
                 ZalandoExp -> ResourcesCompat.getFont(context, R.font.zalandosansexpandedregular)
+                else -> getTrueSystemFont()
             }
+            if (loaded != null) typefaceCache[name] = loaded
+            return loaded
         }
 
         fun getString(context: Context): String {
@@ -508,6 +522,8 @@ object Constants {
         }
 
         companion object {
+            private val typefaceCache = java.util.concurrent.ConcurrentHashMap<String, Typeface>()
+
             fun getAllCustomFonts(context: Context): List<Pair<String, String>> {
                 val prefs = Prefs(context)
                 return prefs.customFontPaths.map { path ->

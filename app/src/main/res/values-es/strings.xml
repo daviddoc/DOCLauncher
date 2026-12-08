@@ -202,6 +202,9 @@
     <string name="events_filter_1week">1 semana</string>
     <string name="events_filter_2weeks">2 semanas</string>
     <string name="events_filter_1month">1 mes</string>
+    <string name="events_today_badge">HOY</string>
+    <string name="events_open_with_chooser">Abrir evento con</string>
+    <string name="events_untitled">Evento sin título</string>
 
     <!-- Notifications -->
     <string name="show_notification_badge">Asterisco de notificación</string>
@@ -927,12 +930,17 @@
     <string name="shortcut_space_label_alignment">Alineación de etiquetas</string>
 
     <string name="home_spacing_section">Espaciado del inicio</string>
+    <string name="home_spacing_mode_vertical">Vertical</string>
+    <string name="home_spacing_mode_horizontal">Horizontal</string>
+    <string name="home_side_margin">Margen lateral</string>
+    <string name="desc_home_side_margin">Espacio horizontal respecto a los bordes de la pantalla</string>
     <string name="home_clock_date_gap">Espacio reloj y fecha</string>
     <string name="desc_home_clock_date_gap">Espacio entre el reloj y la fila de fecha</string>
     <string name="home_clock_apps_gap">Espacio reloj y favoritos</string>
     <string name="desc_home_clock_apps_gap">Espacio entre el reloj y las apps favoritas</string>
     <string name="home_apps_widget_gap">Espacio favoritos y widget</string>
     <string name="desc_home_apps_widget_gap">Espacio entre las apps favoritas y el widget</string>
+    <string name="desc_home_apps_widget_gap_land">Espacio entre las columnas de favoritos y widget</string>
     <string name="android_system_bars_section">Barras del sistema Android</string>
 
     <string name="home_widgets_gestures_section">Deslizamiento y navegación</string>
@@ -1102,4 +1110,39 @@
     <string name="background_sync_interval_6h">Cada 6 horas</string>
     <string name="bookmarks_keyboard_hint">↑↓ Mover · ←→ Carpeta · Tab Zona · / Buscar · R Refrescar · E Desplegar</string>
     <string name="weather_keyboard_hint">Tab Zona · ←→ Métrica · [ ] Ciudad · / Ciudades · R Refrescar · S Ajustes</string>
+
+    <!-- Reordenar arrastrando, descripciones de widgets integrados y widget nativo de Carpeta -->
+    <string name="home_widgets_drag_reorder_cd">Arrastra para reordenar el widget</string>
+    <string name="home_widgets_drag_reorder_hint">Arrastra desde el tirador izquierdo para cambiar el orden</string>
+    <string name="widget_kind_folder">Carpeta</string>
+    <string name="widget_kind_folder_desc">Explora y abre archivos de cualquier carpeta del móvil</string>
+    <string name="widget_kind_weather_desc">Tiempo actual, próximas horas y previsión a 3 días</string>
+    <string name="widget_kind_quote_desc">Texto o frase personalizada en el inicio</string>
+    <string name="widget_kind_events_desc">Próximos eventos de tu calendario</string>
+    <string name="widget_kind_shortcuts_desc">Botones de acceso rápido en la parte inferior</string>
+    <string name="widget_kind_total_usage_desc">Resumen del tiempo de uso diario</string>
+    <string name="widget_kind_page_dots_desc">Indicador de páginas del inicio</string>
+    <string name="folder_widget_choose_folder">Elegir carpeta</string>
+    <string name="folder_widget_change_folder">Cambiar carpeta</string>
+    <string name="folder_widget_none_selected">Ninguna carpeta seleccionada</string>
+    <string name="folder_widget_title_label">Título personalizado (opcional)</string>
+    <string name="folder_widget_title_placeholder">Usa el nombre de la carpeta si queda vacío</string>
+    <string name="folder_widget_sort_title">Orden</string>
+    <string name="folder_widget_sort_name">Nombre</string>
+    <string name="folder_widget_sort_recent">Recientes</string>
+    <string name="folder_widget_sort_type">Tipo</string>
+    <string name="folder_widget_folders_first">Mostrar carpetas primero</string>
+    <string name="folder_widget_show_details">Mostrar tipo y tamaño</string>
+    <string name="folder_widget_show_hidden">Mostrar archivos ocultos</string>
+    <string name="folder_widget_max_height">Altura máxima del widget</string>
+    <string name="folder_widget_loading">Cargando carpeta…</string>
+    <string name="folder_widget_not_configured_hint">Toca para elegir una carpeta del dispositivo</string>
+    <string name="folder_widget_permission_revoked_hint">Permiso expirado. Toca para volver a elegir la carpeta</string>
+    <string name="folder_widget_error_hint">No se pudo leer la carpeta. Toca para reintentar</string>
+    <string name="folder_widget_empty_folder">Esta carpeta está vacía</string>
+    <string name="folder_widget_back_cd">Subir a carpeta superior</string>
+    <string name="folder_widget_refresh_cd">Actualizar carpeta</string>
+    <string name="folder_widget_open_external_cd">Abrir en gestor de archivos</string>
+    <string name="folder_widget_cannot_open_file">No hay ninguna app disponible para abrir este archivo</string>
+    <string name="folder_widget_picker_unavailable">El selector de carpetas no está disponible en este dispositivo</string>
 </resources>

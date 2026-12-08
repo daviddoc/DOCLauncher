@@ -99,4 +99,39 @@ class DrawerUnifiedSearchTest {
         assertTrue(DrawerUnifiedSearchHelper.matchQuickActions("t").isEmpty())
         assertTrue(DrawerUnifiedSearchHelper.matchQuickActions("xyz").isEmpty())
     }
+
+    @Test
+    fun `exact substring bookmark matches outrank fuzzy matches and exclude URL subsequence noise`() {
+        val root = BookmarkNode.Folder(
+            id = "root",
+            title = "Marcadores",
+            children = listOf(
+                BookmarkNode.Link(
+                    id = "l_noise",
+                    title = "Wikipedia Historia",
+                    url = "https://es.wikipedia.org/wiki/Historia_de_Espana_Online"
+                ),
+                BookmarkNode.Link(
+                    id = "l_fuzzy",
+                    title = "Instituto de Educación Secundaria Obligatoria",
+                    url = "https://example.org/normativa"
+                ),
+                BookmarkNode.Link(
+                    id = "l_url_exact",
+                    title = "El Rincón del Duende",
+                    url = "http://elrincondelduendetravieso.escuelaldia.es/"
+                ),
+                BookmarkNode.Link(
+                    id = "l_title_exact",
+                    title = "IESO PINARES DE PEDRAJAS",
+                    url = "https://pinares.educa.jcyl.es/"
+                )
+            )
+        )
+
+        val hits = DrawerUnifiedSearchHelper.searchBookmarks(root, "ieso", limit = 8)
+        assertEquals(listOf("l_title_exact", "l_url_exact", "l_fuzzy"), hits.map { it.link.id })
+        assertTrue(hits[0].score > hits[1].score)
+        assertTrue(hits[1].score > hits[2].score)
+    }
 }

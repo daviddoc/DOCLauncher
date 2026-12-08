@@ -87,7 +87,6 @@ object ShortcutSpaceHelper {
                 scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
             if (scaled !== bitmap) scaled.recycle()
-            clearCache()
             file.absolutePath
         } catch (e: Exception) {
             Log.e(TAG, "Failed to save custom bitmap", e)
@@ -121,15 +120,13 @@ object ShortcutSpaceHelper {
         return src.scale(targetW, targetH, true)
     }
 
-    fun loadItemIconBitmap(
-        context: Context,
+    fun buildItemIconCacheKey(
         item: ShortcutSpaceItem,
         spaceConfig: ShortcutSpaceConfig,
         sizePx: Int
-    ): Bitmap? {
-        if (sizePx <= 0) return null
+    ): String {
         val effectivePack = item.customIconPackPackage.ifBlank { spaceConfig.iconPackPackage }
-        val cacheKey = buildString {
+        return buildString {
             append(item.id).append('|')
             append(item.kind.name).append('|')
             append(item.packageName).append('|')
@@ -140,6 +137,32 @@ object ShortcutSpaceHelper {
             append(item.customImagePath).append('|')
             append(sizePx)
         }
+    }
+
+    fun getCachedItemIconBitmap(
+        item: ShortcutSpaceItem,
+        spaceConfig: ShortcutSpaceConfig,
+        sizePx: Int
+    ): Bitmap? {
+        if (sizePx <= 0) return null
+        val cacheKey = buildItemIconCacheKey(item, spaceConfig, sizePx)
+        val cached = bitmapCache.get(cacheKey) ?: return null
+        if (cached.isRecycled) {
+            bitmapCache.remove(cacheKey)
+            return null
+        }
+        return cached
+    }
+
+    fun loadItemIconBitmap(
+        context: Context,
+        item: ShortcutSpaceItem,
+        spaceConfig: ShortcutSpaceConfig,
+        sizePx: Int
+    ): Bitmap? {
+        if (sizePx <= 0) return null
+        val effectivePack = item.customIconPackPackage.ifBlank { spaceConfig.iconPackPackage }
+        val cacheKey = buildItemIconCacheKey(item, spaceConfig, sizePx)
         bitmapCache.get(cacheKey)?.let { cached ->
             if (!cached.isRecycled) return cached else bitmapCache.remove(cacheKey)
         }

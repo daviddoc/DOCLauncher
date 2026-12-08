@@ -12,6 +12,7 @@ import com.github.gezimos.inkos.data.weather.WeatherCondition
 import com.github.gezimos.inkos.data.weather.WeatherFormatters
 import com.github.gezimos.inkos.data.weather.WeatherProvider
 import com.github.gezimos.inkos.data.weather.WindSpeedUnit
+import com.github.gezimos.inkos.ui.weather.computeDailyTempBarFractions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -445,5 +446,46 @@ class WeatherFeatureTest {
         )
         assertTrue(sr.startsWith("2026-06-21T06:"))
         assertTrue(ss.startsWith("2026-06-21T21:") || ss.startsWith("2026-06-21T22:"))
+    }
+
+    @Test
+    fun computeDailyTempBarFractions_handlesHighMinBoundaryAndNonFiniteValuesWithoutCrashing() {
+        // Exact IEEE-754 regression case: (19 - 2) / 18 = 0.944 -> previously clamped to 0.92f,
+        // where 1f - 0.92f == 0.07999998f < 0.08f threw IllegalArgumentException in coerceIn.
+        val (start, width, end) = computeDailyTempBarFractions(
+            tempMinC = 19.0,
+            tempMaxC = 20.0,
+            globalMin = 2.0,
+            span = 18.0
+        )
+        assertTrue(start in 0f..0.90f)
+        assertTrue(width >= 0.08f)
+        assertTrue(end >= 0f)
+        assertEquals(1f, start + width + end, 0.001f)
+
+        // Edge cases: zero span, inverted min/max, NaN, Infinity
+        val edgeCases = listOf(
+            computeDailyTempBarFractions(10.0, 10.0, 10.0, 0.0),
+            computeDailyTempBarFractions(18.0, 12.0, 5.0, 15.0),
+            computeDailyTempBarFractions(Double.NaN, 15.0, 0.0, 20.0),
+            computeDailyTempBarFractions(5.0, Double.POSITIVE_INFINITY, 0.0, 20.0),
+            computeDailyTempBarFractions(5.0, 10.0, Double.NaN, Double.POSITIVE_INFINITY)
+        )
+        edgeCases.forEach { (s, w, e) ->
+            assertTrue(s.isFinite() && s >= 0f)
+            assertTrue(w.isFinite() && w >= 0.08f)
+            assertTrue(e.isFinite() && e >= 0f)
+            assertEquals(1f, s + w + e, 0.001f)
+        }
+    }
+
+    @Test
+    fun formatters_handleNonFiniteValuesSafely() {
+        assertEquals("--°", WeatherFormatters.formatTemperature(Double.NaN, TemperatureUnit.CELSIUS))
+        assertEquals("--°F", WeatherFormatters.formatTemperature(Double.POSITIVE_INFINITY, TemperatureUnit.FAHRENHEIT, includeUnit = true))
+        assertEquals("-- km/h", WeatherFormatters.formatWindSpeed(Double.NaN, WindSpeedUnit.KMH))
+        assertEquals("0 mm", WeatherFormatters.formatPrecipitationMm(Double.NaN))
+        assertEquals("--", WeatherFormatters.formatVisibility(Double.POSITIVE_INFINITY, WindSpeedUnit.KMH))
+        assertEquals("--", WeatherFormatters.formatPressure(Double.NaN))
     }
 }

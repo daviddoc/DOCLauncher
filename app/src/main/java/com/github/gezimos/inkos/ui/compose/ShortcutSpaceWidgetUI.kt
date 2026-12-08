@@ -266,6 +266,20 @@ private fun ShortcutSpaceItemTile(
     val context = LocalContext.current
     val density = LocalDensity.current
     val iconSizePx = with(density) { iconSize.roundToPx().coerceAtLeast(32) }
+    val initialIconBitmap = remember(
+        item.id,
+        item.packageName,
+        item.activityClass,
+        item.shortcutId,
+        item.customImagePath,
+        item.customIconPackPackage,
+        item.customIconDrawableName,
+        spaceConfig.iconPackPackage,
+        iconSizePx,
+        showIcon
+    ) {
+        if (showIcon) ShortcutSpaceHelper.getCachedItemIconBitmap(item, spaceConfig, iconSizePx) else null
+    }
     var iconBitmap by remember(
         item.id,
         item.packageName,
@@ -277,9 +291,9 @@ private fun ShortcutSpaceItemTile(
         spaceConfig.iconPackPackage,
         iconSizePx,
         showIcon
-    ) { mutableStateOf<Bitmap?>(null) }
+    ) { mutableStateOf(initialIconBitmap) }
 
-    if (showIcon) {
+    if (showIcon && iconBitmap == null) {
         LaunchedEffect(
             item.id,
             item.packageName,
@@ -324,8 +338,9 @@ private fun ShortcutSpaceItemTile(
         if (showIcon) {
             val bmp = iconBitmap
             if (bmp != null && !bmp.isRecycled) {
+                val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
                 Image(
-                    bitmap = bmp.asImageBitmap(),
+                    bitmap = imageBitmap,
                     contentDescription = item.label.ifBlank { item.packageName },
                     contentScale = ContentScale.Fit,
                     modifier = Modifier

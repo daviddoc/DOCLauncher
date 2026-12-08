@@ -3,6 +3,7 @@ package com.github.gezimos.inkos.ui.compose
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,9 +22,9 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatQuote
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Settings
@@ -37,36 +38,81 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.github.gezimos.inkos.R
 import com.github.gezimos.inkos.data.Constants
 import com.github.gezimos.inkos.data.HomeWidgetEntry
 import com.github.gezimos.inkos.data.HomeWidgetKind
 import com.github.gezimos.inkos.helper.AppWidgetHelper
+import com.github.gezimos.inkos.helper.utils.VibrationHelper
 import com.github.gezimos.inkos.style.SettingsTheme
 import com.github.gezimos.inkos.style.Theme
+
+internal data class DragSwapDecision(
+    val targetIndex: Int,
+    val adjustedOffsetPx: Float
+)
+
+internal fun computeDragSwap(
+    currentIndex: Int,
+    dragOffsetPx: Float,
+    itemHeightsPx: List<Float>,
+    spacingPx: Float
+): DragSwapDecision? {
+    if (currentIndex !in itemHeightsPx.indices || itemHeightsPx.size <= 1) return null
+    if (dragOffsetPx > 0f && currentIndex < itemHeightsPx.lastIndex) {
+        val nextStep = itemHeightsPx[currentIndex + 1].coerceAtLeast(1f) + spacingPx
+        if (dragOffsetPx >= nextStep * 0.55f) {
+            return DragSwapDecision(
+                targetIndex = currentIndex + 1,
+                adjustedOffsetPx = dragOffsetPx - nextStep
+            )
+        }
+    } else if (dragOffsetPx < 0f && currentIndex > 0) {
+        val prevStep = itemHeightsPx[currentIndex - 1].coerceAtLeast(1f) + spacingPx
+        if (dragOffsetPx <= -prevStep * 0.55f) {
+            return DragSwapDecision(
+                targetIndex = currentIndex - 1,
+                adjustedOffsetPx = dragOffsetPx + prevStep
+            )
+        }
+    }
+    return null
+}
 
 @Composable
 fun HomeWidgetsManagerContent(
     widgets: List<HomeWidgetEntry>,
     activeIndex: Int,
     onSelectActive: (Int) -> Unit,
-    onMoveUp: (Int) -> Unit,
-    onMoveDown: (Int) -> Unit,
+    onMoveWidget: (Int, Int) -> Unit,
     onConfigure: (HomeWidgetEntry) -> Unit,
     onRemove: (HomeWidgetEntry) -> Unit,
     onAddShortcutSpace: () -> Unit,
+    onAddFolderWidget: () -> Unit,
     onAddAndroidWidget: () -> Unit,
     onAddSystemWidget: (HomeWidgetKind) -> Unit,
     widgetDebugBorder: Boolean = false,
@@ -108,123 +154,219 @@ fun HomeWidgetsManagerContent(
                 )
             }
         } else {
-            widgets.forEachIndexed { index, entry ->
-                val isActive = index == activeIndex
-                val title = remember(entry, index) {
-                    widgetEntryDisplayTitle(context, entry, appWidgetHelper)
-                }
-                val subtitle = widgetEntrySubtitle(context, entry)
+            val density = LocalDensity.current
+            val spacingPx = with(density) { 12.dp.toPx() }
+            val fallbackRowHeightPx = with(density) { 68.dp.toPx() }
+            val itemHeights = remember { mutableStateMapOf<String, Float>() }
+            var draggingId by remember { mutableStateOf<String?>(null) }
+            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+            val latestWidgets by rememberUpdatedState(widgets)
+            val latestOnMove by rememberUpdatedState(onMoveWidget)
+            val canReorder = widgets.size > 1
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape)
-                        .border(
-                            width = if (isActive) 2.dp else 1.dp,
-                            color = if (isActive) textColor else textColor.copy(alpha = 0.25f),
-                            shape = cardShape
-                        )
-                        .clickable { onSelectActive(index) }
-                        .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
-                        .testTag("home_widget_row_${entry.id}"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = widgetKindIcon(entry.kind),
-                        contentDescription = null,
-                        tint = textColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = title,
-                                color = textColor,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+            widgets.forEachIndexed { index, entry ->
+                key(entry.id) {
+                    val isActive = index == activeIndex
+                    val isDragging = draggingId == entry.id
+                    val title = remember(entry, index) {
+                        widgetEntryDisplayTitle(context, entry, appWidgetHelper)
+                    }
+                    val subtitle = remember(entry) {
+                        widgetEntrySubtitle(context, entry)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .zIndex(if (isDragging) 10f else 0f)
+                            .graphicsLayer {
+                                if (isDragging) {
+                                    translationY = dragOffsetY
+                                    scaleX = 1.015f
+                                    scaleY = 1.015f
+                                }
+                            }
+                            .onSizeChanged { size ->
+                                if (size.height > 0) {
+                                    itemHeights[entry.id] = size.height.toFloat()
+                                }
+                            }
+                            .clip(cardShape)
+                            .background(bgColor, cardShape)
+                            .border(
+                                width = if (isDragging || isActive) 2.dp else 1.dp,
+                                color = if (isDragging || isActive) textColor else textColor.copy(alpha = 0.28f),
+                                shape = cardShape
                             )
-                            if (isActive) {
-                                Text(
-                                    text = stringResource(R.string.home_widgets_active_badge),
-                                    color = bgColor,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(textColor)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clickable { onSelectActive(index) }
+                            .padding(
+                                start = if (canReorder) 2.dp else 12.dp,
+                                end = 2.dp,
+                                top = 8.dp,
+                                bottom = 8.dp
+                            )
+                            .testTag("home_widget_row_${entry.id}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (canReorder) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 40.dp, height = 48.dp)
+                                    .pointerInput(entry.id) {
+                                        detectVerticalDragGestures(
+                                            onDragStart = {
+                                                draggingId = entry.id
+                                                dragOffsetY = 0f
+                                                try {
+                                                    VibrationHelper.trigger(VibrationHelper.Effect.SOFT)
+                                                } catch (_: Exception) {}
+                                            },
+                                            onVerticalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                if (draggingId != entry.id) return@detectVerticalDragGestures
+                                                dragOffsetY += dragAmount
+                                                val currentList = latestWidgets
+                                                val currentIdx = currentList.indexOfFirst { it.id == entry.id }
+                                                if (currentIdx >= 0) {
+                                                    val heights = currentList.map {
+                                                        itemHeights[it.id] ?: fallbackRowHeightPx
+                                                    }
+                                                    val decision = computeDragSwap(
+                                                        currentIndex = currentIdx,
+                                                        dragOffsetPx = dragOffsetY,
+                                                        itemHeightsPx = heights,
+                                                        spacingPx = spacingPx
+                                                    )
+                                                    if (decision != null) {
+                                                        latestOnMove(currentIdx, decision.targetIndex)
+                                                        dragOffsetY = decision.adjustedOffsetPx
+                                                        try {
+                                                            VibrationHelper.trigger(VibrationHelper.Effect.SOFT)
+                                                        } catch (_: Exception) {}
+                                                    }
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                if (draggingId == entry.id) {
+                                                    draggingId = null
+                                                    dragOffsetY = 0f
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                if (draggingId == entry.id) {
+                                                    draggingId = null
+                                                    dragOffsetY = 0f
+                                                }
+                                            }
+                                        )
+                                    }
+                                    .testTag("home_widget_drag_${entry.id}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DragIndicator,
+                                    contentDescription = stringResource(R.string.home_widgets_drag_reorder_cd),
+                                    tint = textColor.copy(alpha = if (isDragging) 1f else 0.55f),
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
-                        if (subtitle.isNotBlank()) {
-                            Text(
-                                text = subtitle,
-                                color = textColor.copy(alpha = 0.6f),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = widgetKindIcon(entry.kind),
+                                    contentDescription = null,
+                                    tint = textColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = title,
+                                    color = textColor,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (isActive || subtitle.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isActive) {
+                                        Text(
+                                            text = stringResource(R.string.home_widgets_active_badge),
+                                            color = bgColor,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(textColor)
+                                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                    if (subtitle.isNotBlank()) {
+                                        Text(
+                                            text = subtitle,
+                                            color = textColor.copy(alpha = 0.65f),
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { onConfigure(entry) },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("home_widget_config_${entry.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = stringResource(R.string.home_widgets_configure),
+                                tint = textColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onRemove(entry) },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("home_widget_delete_${entry.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = stringResource(R.string.home_widgets_delete),
+                                tint = textColor.copy(alpha = 0.75f),
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
-
-                    IconButton(
-                        onClick = { onMoveUp(index) },
-                        enabled = index > 0,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("home_widget_up_${entry.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.home_widgets_move_up),
-                            tint = textColor.copy(alpha = if (index > 0) 0.9f else 0.25f)
-                        )
-                    }
-                    IconButton(
-                        onClick = { onMoveDown(index) },
-                        enabled = index < widgets.lastIndex,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("home_widget_down_${entry.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.home_widgets_move_down),
-                            tint = textColor.copy(alpha = if (index < widgets.lastIndex) 0.9f else 0.25f)
-                        )
-                    }
-                    IconButton(
-                        onClick = { onConfigure(entry) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("home_widget_config_${entry.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = stringResource(R.string.home_widgets_configure),
-                            tint = textColor
-                        )
-                    }
-                    IconButton(
-                        onClick = { onRemove(entry) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("home_widget_delete_${entry.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = stringResource(R.string.home_widgets_delete),
-                            tint = textColor.copy(alpha = 0.75f)
-                        )
-                    }
                 }
+            }
+
+            if (canReorder) {
+                Text(
+                    text = stringResource(R.string.home_widgets_drag_reorder_hint),
+                    color = textColor.copy(alpha = 0.58f),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
             }
         }
 
@@ -257,62 +399,73 @@ fun HomeWidgetsManagerContent(
         )
 
         val systemKinds = listOf(
+            HomeWidgetKind.FOLDER,
+            HomeWidgetKind.SHORTCUT_SPACE,
+            HomeWidgetKind.WEATHER,
             HomeWidgetKind.QUOTE,
             HomeWidgetKind.EVENTS,
             HomeWidgetKind.SHORTCUTS,
             HomeWidgetKind.TOTAL_USAGE,
-            HomeWidgetKind.PAGE_DOTS,
-            HomeWidgetKind.SHORTCUT_SPACE,
-            HomeWidgetKind.WEATHER
+            HomeWidgetKind.PAGE_DOTS
         )
-        systemKinds.chunked(2).forEach { rowKinds ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                rowKinds.forEach { kind ->
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(cardShape)
-                            .border(1.dp, textColor.copy(alpha = 0.3f), cardShape)
-                            .clickable {
-                                if (kind == HomeWidgetKind.SHORTCUT_SPACE) {
-                                    onAddShortcutSpace()
-                                } else {
-                                    onAddSystemWidget(kind)
-                                }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            systemKinds.forEach { kind ->
+                val kindDesc = widgetKindDescription(context, kind)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp)
+                        .clip(cardShape)
+                        .border(1.dp, textColor.copy(alpha = 0.28f), cardShape)
+                        .clickable {
+                            when (kind) {
+                                HomeWidgetKind.SHORTCUT_SPACE -> onAddShortcutSpace()
+                                HomeWidgetKind.FOLDER -> onAddFolderWidget()
+                                else -> onAddSystemWidget(kind)
                             }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                            .testTag("add_system_widget_${kind.name.lowercase()}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("add_system_widget_${kind.name.lowercase()}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = widgetKindIcon(kind),
+                        contentDescription = null,
+                        tint = textColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Icon(
-                            imageVector = widgetKindIcon(kind),
-                            contentDescription = null,
-                            tint = textColor,
-                            modifier = Modifier.size(18.dp)
-                        )
                         Text(
                             text = widgetKindDisplayName(context, kind),
                             color = textColor,
-                            fontSize = 13.sp,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                            tint = textColor.copy(alpha = 0.65f),
-                            modifier = Modifier.size(16.dp)
-                        )
+                        if (kindDesc.isNotBlank()) {
+                            Text(
+                                text = kindDesc,
+                                color = textColor.copy(alpha = 0.65f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                }
-                if (rowKinds.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = widgetKindDisplayName(context, kind),
+                        tint = textColor.copy(alpha = 0.8f),
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -700,6 +853,7 @@ fun widgetKindIcon(kind: HomeWidgetKind): ImageVector = when (kind) {
     HomeWidgetKind.ANDROID_WIDGET -> Icons.Rounded.Widgets
     HomeWidgetKind.SHORTCUT_SPACE -> Icons.Rounded.Apps
     HomeWidgetKind.WEATHER -> Icons.Rounded.Cloud
+    HomeWidgetKind.FOLDER -> Icons.Rounded.FolderOpen
 }
 
 fun widgetKindDisplayName(context: android.content.Context, kind: HomeWidgetKind): String = when (kind) {
@@ -711,6 +865,19 @@ fun widgetKindDisplayName(context: android.content.Context, kind: HomeWidgetKind
     HomeWidgetKind.ANDROID_WIDGET -> context.getString(R.string.widget_kind_android_widget)
     HomeWidgetKind.SHORTCUT_SPACE -> context.getString(R.string.widget_kind_shortcut_space)
     HomeWidgetKind.WEATHER -> context.getString(R.string.widget_kind_weather)
+    HomeWidgetKind.FOLDER -> context.getString(R.string.widget_kind_folder)
+}
+
+fun widgetKindDescription(context: android.content.Context, kind: HomeWidgetKind): String = when (kind) {
+    HomeWidgetKind.FOLDER -> context.getString(R.string.widget_kind_folder_desc)
+    HomeWidgetKind.SHORTCUT_SPACE -> context.getString(R.string.home_widgets_add_shortcut_space_desc)
+    HomeWidgetKind.WEATHER -> context.getString(R.string.widget_kind_weather_desc)
+    HomeWidgetKind.QUOTE -> context.getString(R.string.widget_kind_quote_desc)
+    HomeWidgetKind.EVENTS -> context.getString(R.string.widget_kind_events_desc)
+    HomeWidgetKind.SHORTCUTS -> context.getString(R.string.widget_kind_shortcuts_desc)
+    HomeWidgetKind.TOTAL_USAGE -> context.getString(R.string.widget_kind_total_usage_desc)
+    HomeWidgetKind.PAGE_DOTS -> context.getString(R.string.widget_kind_page_dots_desc)
+    HomeWidgetKind.ANDROID_WIDGET -> context.getString(R.string.home_widgets_add_android_widget_desc)
 }
 
 fun widgetEntryDisplayTitle(
@@ -720,6 +887,8 @@ fun widgetEntryDisplayTitle(
 ): String = when (entry.kind) {
     HomeWidgetKind.SHORTCUT_SPACE -> entry.shortcutSpace?.title?.ifBlank { null }
         ?: context.getString(R.string.widget_kind_shortcut_space)
+    HomeWidgetKind.FOLDER -> entry.folderWidget?.resolvedTitle(context.getString(R.string.widget_kind_folder))
+        ?: context.getString(R.string.widget_kind_folder)
     HomeWidgetKind.ANDROID_WIDGET -> {
         entry.androidWidgetLabel.ifBlank {
             appWidgetHelper.getWidgetLabel(entry.androidWidgetId).orEmpty()
@@ -734,6 +903,14 @@ fun widgetEntrySubtitle(context: android.content.Context, entry: HomeWidgetEntry
         val count = cfg?.items?.size ?: 0
         val cols = cfg?.columns ?: 3
         "${context.getString(R.string.widget_kind_shortcut_space)} · $count · ${cols} col"
+    }
+    HomeWidgetKind.FOLDER -> {
+        val folderName = entry.folderWidget?.folderDisplayName.orEmpty()
+        if (folderName.isNotBlank()) {
+            "${context.getString(R.string.widget_kind_folder)} · $folderName"
+        } else {
+            context.getString(R.string.folder_widget_none_selected)
+        }
     }
     HomeWidgetKind.ANDROID_WIDGET -> "${context.getString(R.string.widget_kind_android_widget)} · ${entry.androidWidgetHeight}dp"
     else -> ""

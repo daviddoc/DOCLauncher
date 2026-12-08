@@ -170,6 +170,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
+        const val EXTRA_CRASH_RECOVERY = "extra_crash_recovery"
     }
 
     private fun isOnboarding(): Boolean {
@@ -378,6 +379,11 @@ class MainActivity : AppCompatActivity() {
                 return
             }
         }
+        if (intent.getBooleanExtra(EXTRA_CRASH_RECOVERY, false)) {
+            intent.removeExtra(EXTRA_CRASH_RECOVERY)
+            backToHomeScreen()
+            return
+        }
         if (intent.action == Intent.ACTION_MAIN) {
             backToHomeScreen()
         }
@@ -407,13 +413,18 @@ class MainActivity : AppCompatActivity() {
 
     @RequiresPermission(anyOf = ["android.permission.READ_WALLPAPER_INTERNAL", Manifest.permission.MANAGE_EXTERNAL_STORAGE])
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        val isCrashRecovery = intent?.getBooleanExtra(EXTRA_CRASH_RECOVERY, false) == true
+        // Discard saved fragment backstack when recovering from a crash so a broken screen isn't reopened immediately
+        super.onCreate(if (isCrashRecovery) null else savedInstanceState)
 
         // --- Crash loop detection ---
         try {
             val crashPrefs = getSharedPreferences(CrashHandler.CRASH_LOOP_PREFS, MODE_PRIVATE)
             if (crashPrefs.getBoolean(CrashHandler.KEY_SAFE_MODE, false)) {
-                crashPrefs.edit().remove(CrashHandler.KEY_SAFE_MODE).remove(CrashHandler.KEY_CRASH_TIMESTAMPS).apply()
+                crashPrefs.edit()
+                    .remove(CrashHandler.KEY_SAFE_MODE)
+                    .remove(CrashHandler.KEY_CRASH_TIMESTAMPS)
+                    .commit()
                 val intent = Intent(this, CrashReportActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 }
@@ -521,6 +532,11 @@ class MainActivity : AppCompatActivity() {
 
 
         navController = this.findNavController(R.id.nav_host_fragment)
+
+        if (isCrashRecovery) {
+            intent?.removeExtra(EXTRA_CRASH_RECOVERY)
+            runCatching { navController.popBackStack(R.id.mainFragment, false) }
+        }
 
         if (prefs.firstOpen) {
             if (com.github.gezimos.inkos.helper.device.DeviceHelper.isEinkDevice()) {

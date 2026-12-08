@@ -862,7 +862,7 @@ private fun CityManagerPanel(
                             )
                         }
                     } else {
-                        itemsIndexed(state.citySearchResults, key = { _, it -> "res_${it.id}" }) { index, result ->
+                        itemsIndexed(state.citySearchResults, key = { index, it -> "res_${index}_${it.id}" }) { index, result ->
                             val isKbdFocused = isCityListFocused && keyboardState.cityListIndex == index
                             val fg = if (isKbdFocused) bg else ink
                             val rowBg = if (isKbdFocused) ink else bg
@@ -931,7 +931,7 @@ private fun CityManagerPanel(
                         )
                     }
 
-                    itemsIndexed(state.cities, key = { _, it -> "saved_${it.id}" }) { index, city ->
+                    itemsIndexed(state.cities, key = { index, it -> "saved_${index}_${it.id}" }) { index, city ->
                         val isActive = city.id == state.activeCity?.id
                         val isKbdFocused = isCityListFocused && keyboardState.cityListIndex == (searchResultsCount + index)
                         val inverted = isActive || isKbdFocused

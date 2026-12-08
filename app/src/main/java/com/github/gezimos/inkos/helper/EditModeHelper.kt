@@ -1071,16 +1071,47 @@ object EditModeHelper {
                             onUpdate()
                         }
 
-                        SettingRow(label = "Margin/Offset", value = "${uiState.topWidgetMargin}/${uiState.bottomWidgetMargin}/${uiState.homeAppsYOffset}") {
+                        val isEditLandscape = context.resources.configuration.orientation ==
+                            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        val modeLabel = context.getString(
+                            if (isEditLandscape) R.string.home_spacing_mode_horizontal
+                            else R.string.home_spacing_mode_vertical
+                        )
+                        val curTopMargin = if (isEditLandscape) uiState.topWidgetMarginLand else uiState.topWidgetMargin
+                        val curBottomMargin = if (isEditLandscape) uiState.bottomWidgetMarginLand else uiState.bottomWidgetMargin
+                        val curSideMargin = if (isEditLandscape) uiState.homeSideMarginLand else uiState.homeSideMargin
+                        val curYOffset = if (isEditLandscape) uiState.homeAppsYOffsetLand else uiState.homeAppsYOffset
+
+                        SettingRow(
+                            label = "Margin/Offset ($modeLabel)",
+                            value = "$curTopMargin/$curBottomMargin/$curSideMargin/$curYOffset"
+                        ) {
                             currentSheet?.dismiss()
                             showDialog(context, prefs) {
-                                var topMargin by remember { androidx.compose.runtime.mutableIntStateOf(prefs.topWidgetMargin) }
-                                var bottomMargin by remember { androidx.compose.runtime.mutableIntStateOf(prefs.bottomWidgetMargin) }
-                                var yOffset by remember { androidx.compose.runtime.mutableIntStateOf(prefs.homeAppsYOffset) }
+                                var topMargin by remember {
+                                    androidx.compose.runtime.mutableIntStateOf(
+                                        if (isEditLandscape) prefs.topWidgetMarginLand else prefs.topWidgetMargin
+                                    )
+                                }
+                                var bottomMargin by remember {
+                                    androidx.compose.runtime.mutableIntStateOf(
+                                        if (isEditLandscape) prefs.bottomWidgetMarginLand else prefs.bottomWidgetMargin
+                                    )
+                                }
+                                var sideMargin by remember {
+                                    androidx.compose.runtime.mutableIntStateOf(
+                                        if (isEditLandscape) prefs.homeSideMarginLand else prefs.homeSideMargin
+                                    )
+                                }
+                                var yOffset by remember {
+                                    androidx.compose.runtime.mutableIntStateOf(
+                                        if (isEditLandscape) prefs.homeAppsYOffsetLand else prefs.homeAppsYOffset
+                                    )
+                                }
 
                                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                     Text(
-                                        "Top widget margin: $topMargin",
+                                        "${context.getString(R.string.top_widget_margin)} ($modeLabel): $topMargin",
                                         style = SettingsTheme.typography.item,
                                         color = Theme.colors.text
                                     )
@@ -1090,9 +1121,9 @@ object EditModeHelper {
                                             topMargin = value
                                             try {
                                                 val vmRef = androidx.lifecycle.ViewModelProvider(fragment.requireActivity())[com.github.gezimos.inkos.MainViewModel::class.java]
-                                                vmRef.setTopWidgetMargin(value)
+                                                vmRef.setTopWidgetMargin(value, isEditLandscape)
                                             } catch (_: Exception) {
-                                                prefs.topWidgetMargin = value
+                                                if (isEditLandscape) prefs.topWidgetMarginLand = value else prefs.topWidgetMargin = value
                                             }
                                             onUpdate()
                                         },
@@ -1101,7 +1132,7 @@ object EditModeHelper {
                                     )
 
                                     Text(
-                                        "Bottom widget margin: $bottomMargin",
+                                        "${context.getString(R.string.bottom_widget_margin)} ($modeLabel): $bottomMargin",
                                         style = SettingsTheme.typography.item,
                                         color = Theme.colors.text
                                     )
@@ -1111,9 +1142,9 @@ object EditModeHelper {
                                             bottomMargin = value
                                             try {
                                                 val vmRef = androidx.lifecycle.ViewModelProvider(fragment.requireActivity())[com.github.gezimos.inkos.MainViewModel::class.java]
-                                                vmRef.setBottomWidgetMargin(value)
+                                                vmRef.setBottomWidgetMargin(value, isEditLandscape)
                                             } catch (_: Exception) {
-                                                prefs.bottomWidgetMargin = value
+                                                if (isEditLandscape) prefs.bottomWidgetMarginLand = value else prefs.bottomWidgetMargin = value
                                             }
                                             onUpdate()
                                         },
@@ -1122,7 +1153,28 @@ object EditModeHelper {
                                     )
 
                                     Text(
-                                        "Home apps Y-offset: $yOffset",
+                                        "${context.getString(R.string.home_side_margin)} ($modeLabel): $sideMargin",
+                                        style = SettingsTheme.typography.item,
+                                        color = Theme.colors.text
+                                    )
+                                    com.github.gezimos.inkos.ui.dialogs.StepperSlider(
+                                        value = sideMargin,
+                                        onValueChange = { value ->
+                                            sideMargin = value
+                                            try {
+                                                val vmRef = androidx.lifecycle.ViewModelProvider(fragment.requireActivity())[com.github.gezimos.inkos.MainViewModel::class.java]
+                                                vmRef.setHomeSideMargin(value, isEditLandscape)
+                                            } catch (_: Exception) {
+                                                if (isEditLandscape) prefs.homeSideMarginLand = value else prefs.homeSideMargin = value
+                                            }
+                                            onUpdate()
+                                        },
+                                        minValue = 0,
+                                        maxValue = Constants.MAX_HOME_SIDE_MARGIN
+                                    )
+
+                                    Text(
+                                        "${context.getString(R.string.home_apps_y_offset)} ($modeLabel): $yOffset",
                                         style = SettingsTheme.typography.item,
                                         color = Theme.colors.text
                                     )
@@ -1132,14 +1184,14 @@ object EditModeHelper {
                                             yOffset = value
                                             try {
                                                 val vmRef = androidx.lifecycle.ViewModelProvider(fragment.requireActivity())[com.github.gezimos.inkos.MainViewModel::class.java]
-                                                vmRef.setHomeAppsYOffset(value)
+                                                vmRef.setHomeAppsYOffset(value, isEditLandscape)
                                             } catch (_: Exception) {
-                                                prefs.homeAppsYOffset = value
+                                                if (isEditLandscape) prefs.homeAppsYOffsetLand = value else prefs.homeAppsYOffset = value
                                             }
                                             onUpdate()
                                         },
                                         minValue = Constants.MIN_HOME_APPS_Y_OFFSET,
-                                        maxValue = uiState.maxHomeAppsYOffset
+                                        maxValue = uiState.maxHomeAppsYOffset.coerceAtLeast(80)
                                     )
                                 }
                             }
@@ -1312,11 +1364,23 @@ object EditModeHelper {
                         )
                     }
 
-                    SettingRow(label = "App Size/Gap", value = "${uiState.appSize}/${uiState.textPaddingSize}") {
+                    val isAppGapLandscape = context.resources.configuration.orientation ==
+                        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                    val appGapModeLabel = context.getString(
+                        if (isAppGapLandscape) R.string.home_spacing_mode_horizontal
+                        else R.string.home_spacing_mode_vertical
+                    )
+                    val curAppGap = if (isAppGapLandscape) uiState.textPaddingSizeLand else uiState.textPaddingSize
+
+                    SettingRow(label = "App Size/Gap", value = "${uiState.appSize}/$curAppGap") {
                         currentSheet?.dismiss()
                         showDialog(context, prefs) {
                             var appSize by remember { androidx.compose.runtime.mutableIntStateOf(prefs.appSize) }
-                            var appGap by remember { androidx.compose.runtime.mutableIntStateOf(prefs.textPaddingSize) }
+                            var appGap by remember {
+                                androidx.compose.runtime.mutableIntStateOf(
+                                    if (isAppGapLandscape) prefs.textPaddingSizeLand else prefs.textPaddingSize
+                                )
+                            }
 
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Text(
@@ -1336,7 +1400,7 @@ object EditModeHelper {
                                 )
 
                                 Text(
-                                    "App gap: $appGap",
+                                    "${context.getString(R.string.app_padding_size)} ($appGapModeLabel): $appGap",
                                     style = SettingsTheme.typography.item,
                                     color = Theme.colors.text
                                 )
@@ -1344,11 +1408,11 @@ object EditModeHelper {
                                     value = appGap,
                                     onValueChange = { value ->
                                         appGap = value
-                                        vm.setTextPaddingSize(value)
+                                        vm.setTextPaddingSize(value, isAppGapLandscape)
                                         onUpdate()
                                     },
-                                    minValue = 0,
-                                    maxValue = 50
+                                    minValue = Constants.MIN_TEXT_PADDING,
+                                    maxValue = Constants.MAX_TEXT_PADDING
                                 )
                             }
                         }

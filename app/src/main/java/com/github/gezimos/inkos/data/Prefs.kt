@@ -327,6 +327,11 @@ class Prefs(val context: Context) {
         SECOND_CLOCK_OFFSET_HOURS, "SHOW_DATE_BATTERY_COMBO", "SHOW_NOTIFICATION_COUNT", "NOTIFICATION_COUNT_SOURCE", "DATE_FORMAT_STYLE",
         Constants.PrefKeys.BOTTOM_WIDGET_TYPE, QUOTE_TEXT, "top_widget_margin", "bottom_widget_margin",
         Constants.PrefKeys.HOME_CLOCK_DATE_GAP, Constants.PrefKeys.HOME_CLOCK_APPS_GAP, Constants.PrefKeys.HOME_APPS_WIDGET_GAP,
+        Constants.PrefKeys.HOME_SIDE_MARGIN,
+        Constants.PrefKeys.TOP_WIDGET_MARGIN_LAND, Constants.PrefKeys.BOTTOM_WIDGET_MARGIN_LAND,
+        Constants.PrefKeys.HOME_CLOCK_DATE_GAP_LAND, Constants.PrefKeys.HOME_CLOCK_APPS_GAP_LAND,
+        Constants.PrefKeys.HOME_APPS_WIDGET_GAP_LAND, Constants.PrefKeys.HOME_APPS_Y_OFFSET_LAND,
+        Constants.PrefKeys.TEXT_PADDING_SIZE_LAND, Constants.PrefKeys.HOME_SIDE_MARGIN_LAND,
         Constants.PrefKeys.WIDGET_SWIPE_THRESHOLD, Constants.PrefKeys.WIDGET_LONG_SWIPE_THRESHOLD,
         Constants.PrefKeys.WIDGET_INFINITE_SCROLL, Constants.PrefKeys.WIDGET_INDICATOR_POSITION, Constants.PrefKeys.WIDGET_DEBUG_BORDER,
         Constants.PrefKeys.STATUS_BAR, Constants.PrefKeys.NAVIGATION_BAR,
@@ -1866,6 +1871,71 @@ class Prefs(val context: Context) {
     var homeAppsWidgetGap: Int
         get() = prefs.getInt(Constants.PrefKeys.HOME_APPS_WIDGET_GAP, 16)
         set(value) = prefs.edit { putInt(Constants.PrefKeys.HOME_APPS_WIDGET_GAP, value.coerceIn(0, Constants.MAX_APPS_WIDGET_GAP)) }
+
+    var homeSideMargin: Int
+        get() = prefs.getInt(Constants.PrefKeys.HOME_SIDE_MARGIN, Constants.DEFAULT_HOME_SIDE_MARGIN)
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.HOME_SIDE_MARGIN, value.coerceIn(0, Constants.MAX_HOME_SIDE_MARGIN)) }
+
+    // Landscape-specific Home spacing preferences (fall back to portrait values when unset)
+    var topWidgetMarginLand: Int
+        get() = if (prefs.contains(Constants.PrefKeys.TOP_WIDGET_MARGIN_LAND)) {
+            prefs.getInt(Constants.PrefKeys.TOP_WIDGET_MARGIN_LAND, topWidgetMargin)
+        } else {
+            topWidgetMargin
+        }
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.TOP_WIDGET_MARGIN_LAND, value.coerceIn(0, Constants.MAX_TOP_WIDGET_MARGIN)) }
+
+    var bottomWidgetMarginLand: Int
+        get() = if (prefs.contains(Constants.PrefKeys.BOTTOM_WIDGET_MARGIN_LAND)) {
+            prefs.getInt(Constants.PrefKeys.BOTTOM_WIDGET_MARGIN_LAND, bottomWidgetMargin)
+        } else {
+            bottomWidgetMargin
+        }
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.BOTTOM_WIDGET_MARGIN_LAND, value.coerceIn(0, Constants.MAX_BOTTOM_WIDGET_MARGIN)) }
+
+    var homeClockDateGapLand: Int
+        get() = if (prefs.contains(Constants.PrefKeys.HOME_CLOCK_DATE_GAP_LAND)) {
+            prefs.getInt(Constants.PrefKeys.HOME_CLOCK_DATE_GAP_LAND, homeClockDateGap)
+        } else {
+            homeClockDateGap
+        }
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.HOME_CLOCK_DATE_GAP_LAND, value.coerceIn(0, Constants.MAX_CLOCK_DATE_GAP)) }
+
+    var homeClockAppsGapLand: Int
+        get() = if (prefs.contains(Constants.PrefKeys.HOME_CLOCK_APPS_GAP_LAND)) {
+            prefs.getInt(Constants.PrefKeys.HOME_CLOCK_APPS_GAP_LAND, homeClockAppsGap)
+        } else {
+            homeClockAppsGap
+        }
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.HOME_CLOCK_APPS_GAP_LAND, value.coerceIn(0, Constants.MAX_CLOCK_APPS_GAP)) }
+
+    var homeAppsWidgetGapLand: Int
+        get() = if (prefs.contains(Constants.PrefKeys.HOME_APPS_WIDGET_GAP_LAND)) {
+            prefs.getInt(Constants.PrefKeys.HOME_APPS_WIDGET_GAP_LAND, maxOf(28, homeAppsWidgetGap))
+        } else {
+            maxOf(28, homeAppsWidgetGap)
+        }
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.HOME_APPS_WIDGET_GAP_LAND, value.coerceIn(0, Constants.MAX_APPS_WIDGET_GAP)) }
+
+    var homeAppsYOffsetLand: Int
+        get() = if (prefs.contains(Constants.PrefKeys.HOME_APPS_Y_OFFSET_LAND)) {
+            prefs.getInt(Constants.PrefKeys.HOME_APPS_Y_OFFSET_LAND, homeAppsYOffset)
+        } else {
+            homeAppsYOffset
+        }
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.HOME_APPS_Y_OFFSET_LAND, value.coerceIn(Constants.MIN_HOME_APPS_Y_OFFSET, Constants.MAX_HOME_APPS_Y_OFFSET)) }
+
+    var textPaddingSizeLand: Int
+        get() = if (prefs.contains(Constants.PrefKeys.TEXT_PADDING_SIZE_LAND)) {
+            prefs.getInt(Constants.PrefKeys.TEXT_PADDING_SIZE_LAND, textPaddingSize)
+        } else {
+            textPaddingSize
+        }
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.TEXT_PADDING_SIZE_LAND, value.coerceIn(Constants.MIN_TEXT_PADDING, Constants.MAX_TEXT_PADDING)) }
+
+    var homeSideMarginLand: Int
+        get() = prefs.getInt(Constants.PrefKeys.HOME_SIDE_MARGIN_LAND, Constants.DEFAULT_HOME_SIDE_MARGIN_LAND)
+        set(value) = prefs.edit { putInt(Constants.PrefKeys.HOME_SIDE_MARGIN_LAND, value.coerceIn(0, Constants.MAX_HOME_SIDE_MARGIN)) }
 
     // Recents screen preferences
     // 0 = Recents (last used), 1 = Most Used

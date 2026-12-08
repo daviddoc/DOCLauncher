@@ -50,6 +50,9 @@ class AppsRepository(application: Application) {
         kotlinx.coroutines.Dispatchers.Default +
         kotlinx.coroutines.SupervisorJob()
     )
+    private var packageChangeDebounceJob: kotlinx.coroutines.Job? = null
+    private var refreshAppListJob: kotlinx.coroutines.Job? = null
+    private var refreshAllAppsJob: kotlinx.coroutines.Job? = null
     
     // ================================================================================
     // STATE FLOWS
@@ -303,15 +306,19 @@ class AppsRepository(application: Application) {
     }
     
     fun onPackageChanged() {
-        cachedPrivateSpaceUser = try { profileManager.getPrivateSpaceUser() } catch (_: Exception) { null }
-        refreshAppList(includeHiddenApps = false, flag = null)
+        packageChangeDebounceJob?.cancel()
+        packageChangeDebounceJob = coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(450L)
+            cachedPrivateSpaceUser = try { profileManager.getPrivateSpaceUser() } catch (_: Exception) { null }
+            refreshAppList(includeHiddenApps = false, flag = null)
+        }
     }
     
     // ================================================================================
     // PUBLIC API - APP LIST MANAGEMENT
     // ================================================================================
     fun refreshAppList(includeHiddenApps: Boolean = false, flag: AppDrawerFlag? = null) {
-        coroutineScope.launch {
+        val job = coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 // Get regular installed apps (including shortcuts)
                 val apps = getAppsList(
@@ -416,9 +423,18 @@ class AppsRepository(application: Application) {
                 } else {
                     _allAppsList.value = filteredApps
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("AppsRepository", "Error refreshing app list", e)
             }
+        }
+        if (includeHiddenApps) {
+            refreshAllAppsJob?.cancel()
+            refreshAllAppsJob = job
+        } else {
+            refreshAppListJob?.cancel()
+            refreshAppListJob = job
         }
     }
     fun refreshHiddenApps() {

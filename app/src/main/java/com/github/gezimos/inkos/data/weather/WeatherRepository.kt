@@ -29,7 +29,19 @@ class WeatherRepository(private val appContext: Context) {
         if (raw.isBlank()) return emptyList()
         return try {
             val type = object : TypeToken<List<SavedCity>>() {}.type
-            gson.fromJson<List<SavedCity>>(raw, type).orEmpty()
+            gson.fromJson<List<SavedCity>>(raw, type)
+                .orEmpty()
+                .filter { city ->
+                    @Suppress("SENSELESS_COMPARISON")
+                    city != null &&
+                        city.id != null &&
+                        city.id.isNotBlank() &&
+                        city.name != null &&
+                        city.name.isNotBlank() &&
+                        city.latitude.isFinite() &&
+                        city.longitude.isFinite()
+                }
+                .distinctBy { it.id }
         } catch (_: Exception) {
             emptyList()
         }
@@ -117,8 +129,23 @@ class WeatherRepository(private val appContext: Context) {
         val file = cacheFileFor(cityId, provider)
         if (!file.exists()) return@withContext null
         try {
-            gson.fromJson(file.readText(Charsets.UTF_8), WeatherSnapshot::class.java)
+            val parsed = gson.fromJson(file.readText(Charsets.UTF_8), WeatherSnapshot::class.java)
+            @Suppress("SENSELESS_COMPARISON")
+            val valid = parsed != null &&
+                parsed.cityId != null &&
+                parsed.cityName != null &&
+                parsed.current != null &&
+                parsed.hourly != null &&
+                parsed.daily != null &&
+                parsed.current.timeIso != null
+            if (!valid) {
+                runCatching { file.delete() }
+                null
+            } else {
+                parsed
+            }
         } catch (_: Exception) {
+            runCatching { file.delete() }
             null
         }
     }

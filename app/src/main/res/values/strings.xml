@@ -202,6 +202,9 @@
     <string name="events_filter_1week">1 week</string>
     <string name="events_filter_2weeks">2 weeks</string>
     <string name="events_filter_1month">1 month</string>
+    <string name="events_today_badge">TODAY</string>
+    <string name="events_open_with_chooser">Open event with</string>
+    <string name="events_untitled">Untitled event</string>
 
     <!-- Notifications -->
     <string name="show_notification_badge">Asterisk Notification</string>
@@ -927,12 +930,17 @@
     <string name="shortcut_space_label_alignment">Label Alignment</string>
 
     <string name="home_spacing_section">Home Spacing</string>
+    <string name="home_spacing_mode_vertical">Vertical</string>
+    <string name="home_spacing_mode_horizontal">Horizontal</string>
+    <string name="home_side_margin">Side Margin</string>
+    <string name="desc_home_side_margin">Horizontal space from screen edges</string>
     <string name="home_clock_date_gap">Clock &amp; Date Gap</string>
     <string name="desc_home_clock_date_gap">Space between clock and date row</string>
     <string name="home_clock_apps_gap">Clock &amp; Favorites Gap</string>
     <string name="desc_home_clock_apps_gap">Space between clock and favorite apps</string>
     <string name="home_apps_widget_gap">Favorites &amp; Widget Gap</string>
     <string name="desc_home_apps_widget_gap">Space between favorite apps and bottom widget</string>
+    <string name="desc_home_apps_widget_gap_land">Space between favorite apps and widget columns</string>
     <string name="android_system_bars_section">Android System Bars</string>
 
     <string name="home_widgets_gestures_section">Swipe &amp; Navigation</string>
@@ -1102,4 +1110,39 @@
     <string name="background_sync_interval_6h">Every 6 hours</string>
     <string name="bookmarks_keyboard_hint">↑↓ Navigate · ←→ Folder · Tab Zone · / Search · R Refresh · E Expand</string>
     <string name="weather_keyboard_hint">Tab Zone · ←→ Metric · [ ] City · / Cities · R Refresh · S Settings</string>
+
+    <!-- Drag & Drop Reorder, Built-in Widget Descriptions & Native Folder Widget -->
+    <string name="home_widgets_drag_reorder_cd">Drag to reorder widget</string>
+    <string name="home_widgets_drag_reorder_hint">Drag the handle on the left to reorder widgets</string>
+    <string name="widget_kind_folder">Folder</string>
+    <string name="widget_kind_folder_desc">Browse and open files from any device folder</string>
+    <string name="widget_kind_weather_desc">Current weather, next hours, and 3-day outlook</string>
+    <string name="widget_kind_quote_desc">Minimal custom note or motivational quote</string>
+    <string name="widget_kind_events_desc">Upcoming calendar agenda items</string>
+    <string name="widget_kind_shortcuts_desc">Quick action buttons along the bottom</string>
+    <string name="widget_kind_total_usage_desc">Daily screen time summary</string>
+    <string name="widget_kind_page_dots_desc">Home page indicator dots</string>
+    <string name="folder_widget_choose_folder">Choose Folder</string>
+    <string name="folder_widget_change_folder">Change Folder</string>
+    <string name="folder_widget_none_selected">No folder selected yet</string>
+    <string name="folder_widget_title_label">Custom Title (optional)</string>
+    <string name="folder_widget_title_placeholder">Uses folder name if empty</string>
+    <string name="folder_widget_sort_title">Sort Order</string>
+    <string name="folder_widget_sort_name">Name</string>
+    <string name="folder_widget_sort_recent">Recent</string>
+    <string name="folder_widget_sort_type">Type</string>
+    <string name="folder_widget_folders_first">Show folders first</string>
+    <string name="folder_widget_show_details">Show file type &amp; size</string>
+    <string name="folder_widget_show_hidden">Show hidden files</string>
+    <string name="folder_widget_max_height">Max Widget Height</string>
+    <string name="folder_widget_loading">Loading folder…</string>
+    <string name="folder_widget_not_configured_hint">Tap to choose a folder on your device</string>
+    <string name="folder_widget_permission_revoked_hint">Folder access expired. Tap to select it again</string>
+    <string name="folder_widget_error_hint">Could not read folder. Tap to retry</string>
+    <string name="folder_widget_empty_folder">This folder is empty</string>
+    <string name="folder_widget_back_cd">Go to parent folder</string>
+    <string name="folder_widget_refresh_cd">Refresh folder</string>
+    <string name="folder_widget_open_external_cd">Open in Files app</string>
+    <string name="folder_widget_cannot_open_file">No app available to open this file</string>
+    <string name="folder_widget_picker_unavailable">Folder picker is unavailable on this device</string>
 </resources>

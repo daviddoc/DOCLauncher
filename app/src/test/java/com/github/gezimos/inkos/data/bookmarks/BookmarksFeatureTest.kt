@@ -236,5 +236,84 @@ class BookmarksFeatureTest {
         )
         assertTrue(outloRows.any { it.node is BookmarkNode.Link && it.node.title.contains("OUTLOOK", ignoreCase = true) })
         assertTrue(outloRows.any { it.node is BookmarkNode.Folder && it.isContextAncestor })
+
+        val iesoRows = BookmarksTreeFilter.flattenTree(
+            root = doc.root,
+            expandedIds = emptySet(),
+            collapsedInSearchIds = emptySet(),
+            query = "ieso"
+        )
+        val iesoLinks = iesoRows.mapNotNull { it.node as? BookmarkNode.Link }
+        assertTrue("Expected at least one link matching 'ieso'", iesoLinks.isNotEmpty())
+        assertTrue(
+            "Expected exact title match 'IESO PINARES DE PEDRAJAS' first, got: ${iesoLinks.first().title}",
+            iesoLinks.first().title.contains("IESO", ignoreCase = true)
+        )
+    }
+
+    @Test
+    fun exactSubstringMatchesRankStrictlyBeforeFuzzyAndFilterUrlNoise() {
+        val root = BookmarkNode.Folder(
+            id = "root",
+            title = "Marcadores",
+            children = listOf(
+                BookmarkNode.Folder(
+                    id = "f_noise",
+                    title = "General",
+                    children = listOf(
+                        // Scattered i..e..s..o inside URL and mid-word title must NOT match
+                        BookmarkNode.Link(
+                            id = "l_noise_url",
+                            title = "Wikipedia Historia",
+                            url = "https://es.wikipedia.org/wiki/Historia_de_Espana_Online",
+                            desc = "Informacion general sobre el mundo"
+                        ),
+                        // Tight word-initial acronym match: should match, but strictly BELOW exact matches
+                        BookmarkNode.Link(
+                            id = "l_acronym",
+                            title = "Instituto de Educación Secundaria Obligatoria",
+                            url = "https://example.org/normativa"
+                        )
+                    )
+                ),
+                BookmarkNode.Folder(
+                    id = "f_blogs",
+                    title = "Blogs",
+                    children = listOf(
+                        // Contiguous substring in URL ("travieso"): exact tier, below exact title match
+                        BookmarkNode.Link(
+                            id = "l_url_sub",
+                            title = "El Rincón del Duende",
+                            url = "http://elrincondelduendetravieso.escuelaldia.es/"
+                        )
+                    )
+                ),
+                BookmarkNode.Folder(
+                    id = "f_centros",
+                    title = "Centros",
+                    children = listOf(
+                        // Exact word match in title (placed LAST in the file) must bubble to #1
+                        BookmarkNode.Link(
+                            id = "l_exact_ieso",
+                            title = "🔗 💜 IESO PINARES DE PEDRAJAS",
+                            url = "https://pinares.educa.jcyl.es/"
+                        )
+                    )
+                )
+            )
+        )
+
+        val rows = BookmarksTreeFilter.flattenTree(
+            root = root,
+            expandedIds = emptySet(),
+            collapsedInSearchIds = emptySet(),
+            query = "ieso"
+        )
+        val linkIds = rows.mapNotNull { (it.node as? BookmarkNode.Link)?.id }
+        val folderIds = rows.mapNotNull { (it.node as? BookmarkNode.Folder)?.id }
+
+        assertFalse("Scattered URL/mid-word noise should be excluded", "l_noise_url" in linkIds)
+        assertEquals(listOf("l_exact_ieso", "l_url_sub", "l_acronym"), linkIds)
+        assertEquals(listOf("f_centros", "f_blogs", "f_noise"), folderIds)
     }
 }

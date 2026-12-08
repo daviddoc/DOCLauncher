@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -316,8 +316,8 @@ internal fun HourlyForecastBlock(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(end = 4.dp)
         ) {
-            items(items, key = { it.timeIso }) { hour ->
-                val isFirst = hour.timeIso == items.first().timeIso
+            itemsIndexed(items, key = { idx, hour -> "${idx}_${hour.timeIso}" }) { idx, hour ->
+                val isFirst = idx == 0
                 Column(
                     modifier = Modifier
                         .width(64.dp)
@@ -420,9 +420,11 @@ internal fun DailyForecastBlock(
     val days = snapshot.daily
     if (days.isEmpty()) return
 
-    val globalMin = days.minOf { it.tempMinC }
-    val globalMax = days.maxOf { it.tempMaxC }
-    val span = (globalMax - globalMin).coerceAtLeast(1.0)
+    val finiteMins = days.mapNotNull { it.tempMinC.takeIf(Double::isFinite) }
+    val finiteMaxs = days.mapNotNull { it.tempMaxC.takeIf(Double::isFinite) }
+    val globalMin = finiteMins.minOrNull() ?: 0.0
+    val globalMax = finiteMaxs.maxOrNull() ?: (globalMin + 1.0)
+    val span = (globalMax - globalMin).takeIf { it.isFinite() && it > 0.0 }?.coerceAtLeast(1.0) ?: 1.0
 
     WeatherSectionFrame(
         title = stringResource(R.string.weather_section_daily, days.size),
@@ -520,8 +522,12 @@ private fun DailyRow(
                     maxLines = 1
                 )
 
-                val startFrac = ((day.tempMinC - globalMin) / span).toFloat().coerceIn(0f, 0.92f)
-                val widthFrac = ((day.tempMaxC - day.tempMinC) / span).toFloat().coerceIn(0.08f, 1f - startFrac)
+                val (startFrac, widthFrac, remFrac) = computeDailyTempBarFractions(
+                    tempMinC = day.tempMinC,
+                    tempMaxC = day.tempMaxC,
+                    globalMin = globalMin,
+                    span = span
+                )
 
                 Box(
                     modifier = Modifier
@@ -540,9 +546,8 @@ private fun DailyRow(
                                 .height(6.dp)
                                 .background(ink, RoundedCornerShape(3.dp))
                         )
-                        val rem = (1f - startFrac - widthFrac)
-                        if (rem > 0.005f) {
-                            Spacer(modifier = Modifier.weight(rem))
+                        if (remFrac > 0.005f) {
+                            Spacer(modifier = Modifier.weight(remFrac))
                         }
                     }
                 }
@@ -998,4 +1003,28 @@ internal fun SunMoonBlock(
             }
         }
     }
+}
+
+/**
+ * Computes safe (start, width, trailing) Compose weight fractions for a daily temperature range bar.
+ * Guarantees no IEEE-754 empty-range `coerceIn` exceptions (note: `1f - 0.92f == 0.07999998f < 0.08f`)
+ * and guarantees strictly positive finite weights even on malformed / NaN inputs.
+ */
+internal fun computeDailyTempBarFractions(
+    tempMinC: Double,
+    tempMaxC: Double,
+    globalMin: Double,
+    span: Double
+): Triple<Float, Float, Float> {
+    if (!tempMinC.isFinite() || !tempMaxC.isFinite() || !globalMin.isFinite() || !span.isFinite() || span <= 0.0) {
+        return Triple(0f, 1f, 0f)
+    }
+    val minWidth = 0.08f
+    val rawStart = ((tempMinC - globalMin) / span).toFloat()
+    val startFrac = if (rawStart.isFinite()) rawStart.coerceIn(0f, 0.90f) else 0f
+    val maxWidth = (1f - startFrac).coerceAtLeast(minWidth)
+    val rawWidth = ((tempMaxC - tempMinC) / span).toFloat()
+    val widthFrac = if (rawWidth.isFinite()) rawWidth.coerceIn(minWidth, maxWidth) else minWidth
+    val remFrac = (1f - startFrac - widthFrac).coerceAtLeast(0f)
+    return Triple(startFrac, widthFrac, remFrac)
 }

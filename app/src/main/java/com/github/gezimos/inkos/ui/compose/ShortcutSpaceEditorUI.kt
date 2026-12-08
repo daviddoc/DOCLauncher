@@ -542,23 +542,32 @@ private fun SpaceItemEditorRow(
     val context = LocalContext.current
     val textColor = Theme.colors.text
     val shape = RoundedCornerShape(10.dp)
+    val initialThumb = remember(
+        item.id,
+        item.customImagePath,
+        item.customIconPackPackage,
+        item.customIconDrawableName,
+        config.iconPackPackage
+    ) { ShortcutSpaceHelper.getCachedItemIconBitmap(item, config, 96) }
     var thumbBitmap by remember(
         item.id,
         item.customImagePath,
         item.customIconPackPackage,
         item.customIconDrawableName,
         config.iconPackPackage
-    ) { mutableStateOf<Bitmap?>(null) }
+    ) { mutableStateOf(initialThumb) }
 
-    LaunchedEffect(
-        item.id,
-        item.customImagePath,
-        item.customIconPackPackage,
-        item.customIconDrawableName,
-        config.iconPackPackage
-    ) {
-        thumbBitmap = withContext(Dispatchers.IO) {
-            ShortcutSpaceHelper.loadItemIconBitmap(context, item, config, 96)
+    if (thumbBitmap == null) {
+        LaunchedEffect(
+            item.id,
+            item.customImagePath,
+            item.customIconPackPackage,
+            item.customIconDrawableName,
+            config.iconPackPackage
+        ) {
+            thumbBitmap = withContext(Dispatchers.IO) {
+                ShortcutSpaceHelper.loadItemIconBitmap(context, item, config, 96)
+            }
         }
     }
 
@@ -580,9 +589,10 @@ private fun SpaceItemEditorRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val bmp = thumbBitmap
-        if (bmp != null) {
+        if (bmp != null && !bmp.isRecycled) {
+            val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
             Image(
-                bitmap = bmp.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = item.label,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier

@@ -89,6 +89,16 @@ data class HomeUiState(
     val homeClockDateGap: Int = 6,
     val homeClockAppsGap: Int = 48,
     val homeAppsWidgetGap: Int = 16,
+    val homeSideMargin: Int = Constants.DEFAULT_HOME_SIDE_MARGIN,
+    // Landscape-specific Home spacing
+    val topWidgetMarginLand: Int = 0,
+    val bottomWidgetMarginLand: Int = 0,
+    val homeClockDateGapLand: Int = 6,
+    val homeClockAppsGapLand: Int = 48,
+    val homeAppsWidgetGapLand: Int = 28,
+    val homeAppsYOffsetLand: Int = 0,
+    val textPaddingSizeLand: Int = 0,
+    val homeSideMarginLand: Int = Constants.DEFAULT_HOME_SIDE_MARGIN_LAND,
     val hideHomeApps: Boolean = false,
     val dateFont: Constants.FontFamily = Constants.FontFamily.System,
     val dateSize: Int = 0,
@@ -448,6 +458,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         homeClockDateGap = prefs.homeClockDateGap,
         homeClockAppsGap = prefs.homeClockAppsGap,
         homeAppsWidgetGap = prefs.homeAppsWidgetGap,
+        homeSideMargin = prefs.homeSideMargin,
+        topWidgetMarginLand = prefs.topWidgetMarginLand,
+        bottomWidgetMarginLand = prefs.bottomWidgetMarginLand,
+        homeClockDateGapLand = prefs.homeClockDateGapLand,
+        homeClockAppsGapLand = prefs.homeClockAppsGapLand,
+        homeAppsWidgetGapLand = prefs.homeAppsWidgetGapLand,
+        homeAppsYOffsetLand = prefs.homeAppsYOffsetLand,
+        textPaddingSizeLand = prefs.textPaddingSizeLand,
+        homeSideMarginLand = prefs.homeSideMarginLand,
         hideHomeApps = prefs.hideHomeApps,
         dateFont = prefs.dateFont,
         dateSize = prefs.dateSize,
@@ -673,6 +692,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             homeClockDateGap = homeUi.homeClockDateGap,
             homeClockAppsGap = homeUi.homeClockAppsGap,
             homeAppsWidgetGap = homeUi.homeAppsWidgetGap,
+            homeSideMargin = homeUi.homeSideMargin,
+            topWidgetMarginLand = homeUi.topWidgetMarginLand,
+            bottomWidgetMarginLand = homeUi.bottomWidgetMarginLand,
+            homeClockDateGapLand = homeUi.homeClockDateGapLand,
+            homeClockAppsGapLand = homeUi.homeClockAppsGapLand,
+            homeAppsWidgetGapLand = homeUi.homeAppsWidgetGapLand,
+            homeAppsYOffsetLand = homeUi.homeAppsYOffsetLand,
+            appPaddingLand = homeUi.textPaddingSizeLand,
+            homeSideMarginLand = homeUi.homeSideMarginLand,
             showStatusBar = homeUi.showStatusBar,
             showNavigationBar = homeUi.showNavigationBar,
             pageIndicatorVisible = homeUi.pageIndicatorVisible,
@@ -933,6 +961,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ==============================================================================
     // ================================================================================
 
+    private var preWarmJob: kotlinx.coroutines.Job? = null
+
     init {
         viewModelScope.launch {
             prefs.appThemeFlow.collect { theme ->
@@ -1005,7 +1035,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.Default) {
             // Wait for app list to be populated
             appsRepository.appList.first { it.isNotEmpty() }
-            preWarmDrawerIcons()
+            schedulePreWarmDrawerIcons()
         }
     }
 
@@ -1026,7 +1056,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             PrefKeys.STATUS_FONT -> currentState.copy(statusFont = prefs.statusFont)
             PrefKeys.LETTERS_FONT -> currentState.copy(lettersFont = prefs.lettersFont)
             PrefKeys.LETTERS_TITLE_FONT -> currentState.copy(lettersTitleFont = prefs.lettersTitleFont)
-            PrefKeys.TEXT_PADDING_SIZE -> currentState.copy(textPaddingSize = prefs.textPaddingSize)
+            PrefKeys.TEXT_PADDING_SIZE -> currentState.copy(textPaddingSize = prefs.textPaddingSize, textPaddingSizeLand = prefs.textPaddingSizeLand)
+            PrefKeys.TEXT_PADDING_SIZE_LAND -> currentState.copy(textPaddingSizeLand = prefs.textPaddingSizeLand)
             PrefKeys.APP_SIZE_TEXT -> currentState.copy(appSize = prefs.appSize)
             PrefKeys.CLOCK_SIZE_TEXT -> currentState.copy(clockSize = prefs.clockSize)
             PrefKeys.QUOTE_TEXT_SIZE -> currentState.copy(quoteSize = prefs.quoteSize)
@@ -1069,12 +1100,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             PrefKeys.HOME_CLOCK_ALIGNMENT -> currentState.copy(clockAlignment = prefs.homeClockAlignment)
             PrefKeys.HOME_DATE_ALIGNMENT -> currentState.copy(dateAlignment = prefs.homeDateAlignment)
             PrefKeys.HOME_QUOTE_ALIGNMENT -> currentState.copy(quoteAlignment = prefs.homeQuoteAlignment)
-            PrefKeys.HOME_APPS_Y_OFFSET -> currentState.copy(homeAppsYOffset = prefs.homeAppsYOffset)
-            PrefKeys.TOP_WIDGET_MARGIN -> currentState.copy(topWidgetMargin = prefs.topWidgetMargin)
-            PrefKeys.BOTTOM_WIDGET_MARGIN -> currentState.copy(bottomWidgetMargin = prefs.bottomWidgetMargin)
-            PrefKeys.HOME_CLOCK_DATE_GAP -> currentState.copy(homeClockDateGap = prefs.homeClockDateGap)
-            PrefKeys.HOME_CLOCK_APPS_GAP -> currentState.copy(homeClockAppsGap = prefs.homeClockAppsGap)
-            PrefKeys.HOME_APPS_WIDGET_GAP -> currentState.copy(homeAppsWidgetGap = prefs.homeAppsWidgetGap)
+            PrefKeys.HOME_APPS_Y_OFFSET -> currentState.copy(homeAppsYOffset = prefs.homeAppsYOffset, homeAppsYOffsetLand = prefs.homeAppsYOffsetLand)
+            PrefKeys.TOP_WIDGET_MARGIN, "top_widget_margin" -> currentState.copy(topWidgetMargin = prefs.topWidgetMargin, topWidgetMarginLand = prefs.topWidgetMarginLand)
+            PrefKeys.BOTTOM_WIDGET_MARGIN, "bottom_widget_margin" -> currentState.copy(bottomWidgetMargin = prefs.bottomWidgetMargin, bottomWidgetMarginLand = prefs.bottomWidgetMarginLand)
+            PrefKeys.HOME_CLOCK_DATE_GAP -> currentState.copy(homeClockDateGap = prefs.homeClockDateGap, homeClockDateGapLand = prefs.homeClockDateGapLand)
+            PrefKeys.HOME_CLOCK_APPS_GAP -> currentState.copy(homeClockAppsGap = prefs.homeClockAppsGap, homeClockAppsGapLand = prefs.homeClockAppsGapLand)
+            PrefKeys.HOME_APPS_WIDGET_GAP -> currentState.copy(homeAppsWidgetGap = prefs.homeAppsWidgetGap, homeAppsWidgetGapLand = prefs.homeAppsWidgetGapLand)
+            PrefKeys.HOME_SIDE_MARGIN -> currentState.copy(homeSideMargin = prefs.homeSideMargin)
+            PrefKeys.TOP_WIDGET_MARGIN_LAND -> currentState.copy(topWidgetMarginLand = prefs.topWidgetMarginLand)
+            PrefKeys.BOTTOM_WIDGET_MARGIN_LAND -> currentState.copy(bottomWidgetMarginLand = prefs.bottomWidgetMarginLand)
+            PrefKeys.HOME_CLOCK_DATE_GAP_LAND -> currentState.copy(homeClockDateGapLand = prefs.homeClockDateGapLand)
+            PrefKeys.HOME_CLOCK_APPS_GAP_LAND -> currentState.copy(homeClockAppsGapLand = prefs.homeClockAppsGapLand)
+            PrefKeys.HOME_APPS_WIDGET_GAP_LAND -> currentState.copy(homeAppsWidgetGapLand = prefs.homeAppsWidgetGapLand)
+            PrefKeys.HOME_APPS_Y_OFFSET_LAND -> currentState.copy(homeAppsYOffsetLand = prefs.homeAppsYOffsetLand)
+            PrefKeys.HOME_SIDE_MARGIN_LAND -> currentState.copy(homeSideMarginLand = prefs.homeSideMarginLand)
             PrefKeys.HIDE_HOME_APPS -> currentState.copy(hideHomeApps = prefs.hideHomeApps)
             PrefKeys.DATE_FONT -> currentState.copy(dateFont = prefs.dateFont)
             PrefKeys.DATE_SIZE_TEXT -> currentState.copy(dateSize = prefs.dateSize)
@@ -1395,6 +1434,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         if (_homeUiState.value.bottomWidgetType == Constants.BottomWidgetType.Events.value) {
             loadEvents(context)
+        }
+    }
+
+    /**
+     * Lightweight notification-only update for Home apps.
+     * Avoids reloading fonts, reading SharedPreferences, resetting AudioWidget state,
+     * or re-querying Calendar events on every notification tick.
+     */
+    fun updateHomeAppNotifications(
+        notifications: Map<String, NotificationManager.NotificationInfo>
+    ) {
+        val currentState = _homeUiState.value
+        val currentApps = currentState.homeApps
+        if (currentApps.isEmpty()) return
+
+        var changed = false
+        val updatedApps = currentApps.map { app ->
+            val newInfo = notifications[app.activityPackage]
+            if (app.notificationInfo != newInfo) {
+                changed = true
+                app.copy(notificationInfo = newInfo)
+            } else {
+                app
+            }
+        }
+        if (changed) {
+            _homeUiState.value = currentState.copy(homeApps = updatedApps)
         }
     }
 
@@ -1800,6 +1866,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 com.github.gezimos.inkos.data.HomeWidgetKind.SHORTCUT_SPACE ->
                     com.github.gezimos.inkos.data.HomeWidgetSerializer.newShortcutSpace()
+                com.github.gezimos.inkos.data.HomeWidgetKind.FOLDER ->
+                    com.github.gezimos.inkos.data.HomeWidgetSerializer.newFolderWidget()
                 else -> com.github.gezimos.inkos.data.HomeWidgetSerializer.newSystemWidget(kind)
             }
             applyHomeWidgets(listOf(newEntry), 0)
@@ -1820,6 +1888,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     com.github.gezimos.inkos.data.HomeWidgetKind.SHORTCUT_SPACE ->
                         com.github.gezimos.inkos.data.HomeWidgetSerializer.newShortcutSpace()
+                    com.github.gezimos.inkos.data.HomeWidgetKind.FOLDER ->
+                        com.github.gezimos.inkos.data.HomeWidgetSerializer.newFolderWidget()
                     else -> com.github.gezimos.inkos.data.HomeWidgetSerializer.newSystemWidget(kind)
                 }
                 currentWidgets[activeIdx] = replacement
@@ -2206,6 +2276,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
+    private fun schedulePreWarmDrawerIcons() {
+        preWarmJob?.cancel()
+        preWarmJob = viewModelScope.launch(Dispatchers.Default) {
+            preWarmDrawerIcons()
+        }
+    }
+
     /**
      * Pre-warm the drawer icon cache so ALL icons are ready before the user opens the drawer.
      * Uses cached sizePx from the Fragment's Compose TextMeasurer (persisted in Prefs).
@@ -2238,14 +2315,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .obtain("Ag", 0, 2, paint, Int.MAX_VALUE)
                     .setIncludePad(false)
                     .build()
-                layout.height.coerceAtLeast(1)
+                (layout.height * 1.25f).toInt().coerceAtLeast(1)
             }
         }
 
         val apps = appsRepository.appList.value
         if (apps.isEmpty()) return
 
-        val ioLimited = Dispatchers.IO.limitedParallelism(16)
+        val (themeTextColor, themeBgColor) = try {
+            resolveThemeColors(appContext)
+        } catch (_: Exception) {
+            prefs.textColor to prefs.backgroundColor
+        }
+        val tintArgb = if (iconMode == 3 || iconMode == 4 || iconMode == 5 || iconMode == 6) themeTextColor else 0
+        val bgArgb = if (iconMode == 3 || iconMode == 6) themeBgColor else 0
+        val iconShapeId = prefs.iconShape
+
+        val ioLimited = Dispatchers.IO.limitedParallelism(4)
         kotlinx.coroutines.coroutineScope {
             apps.forEach { app ->
                 launch(ioLimited) {
@@ -2259,9 +2345,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             activityClass = app.activityClass,
                             userHandle = app.user,
                             shortcutId = app.shortcutId,
-                            tintArgb = if (iconMode == 3 || iconMode == 4 || iconMode == 5 || iconMode == 6) prefs.textColor else 0,
-                            iconShapeId = prefs.iconShape,
-                            bgArgb = if (iconMode == 3 || iconMode == 6) prefs.backgroundColor else 0
+                            tintArgb = tintArgb,
+                            iconShapeId = iconShapeId,
+                            bgArgb = bgArgb
                         )
                     } catch (_: Exception) {}
                 }
@@ -2359,33 +2445,86 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _homeUiState.value = _homeUiState.value.copy(allowedSimpleTrayApps = apps)
     }
 
-    fun setTopWidgetMargin(margin: Int) {
-        prefs.topWidgetMargin = margin
-        _homeUiState.value = _homeUiState.value.copy(topWidgetMargin = margin)
+    fun setTopWidgetMargin(margin: Int, isLandscape: Boolean = false) {
+        val clamped = margin.coerceIn(0, Constants.MAX_TOP_WIDGET_MARGIN)
+        if (isLandscape) {
+            prefs.topWidgetMarginLand = clamped
+            _homeUiState.value = _homeUiState.value.copy(topWidgetMarginLand = clamped)
+        } else {
+            prefs.topWidgetMargin = clamped
+            _homeUiState.value = _homeUiState.value.copy(
+                topWidgetMargin = clamped,
+                topWidgetMarginLand = prefs.topWidgetMarginLand
+            )
+        }
     }
 
-    fun setBottomWidgetMargin(margin: Int) {
-        prefs.bottomWidgetMargin = margin
-        _homeUiState.value = _homeUiState.value.copy(bottomWidgetMargin = margin)
-        recomputeMaxYOffset()
+    fun setBottomWidgetMargin(margin: Int, isLandscape: Boolean = false) {
+        val clamped = margin.coerceIn(0, Constants.MAX_BOTTOM_WIDGET_MARGIN)
+        if (isLandscape) {
+            prefs.bottomWidgetMarginLand = clamped
+            _homeUiState.value = _homeUiState.value.copy(bottomWidgetMarginLand = clamped)
+        } else {
+            prefs.bottomWidgetMargin = clamped
+            _homeUiState.value = _homeUiState.value.copy(
+                bottomWidgetMargin = clamped,
+                bottomWidgetMarginLand = prefs.bottomWidgetMarginLand
+            )
+            recomputeMaxYOffset()
+        }
     }
 
-    fun setHomeClockDateGap(gap: Int) {
+    fun setHomeClockDateGap(gap: Int, isLandscape: Boolean = false) {
         val clamped = gap.coerceIn(0, Constants.MAX_CLOCK_DATE_GAP)
-        prefs.homeClockDateGap = clamped
-        _homeUiState.value = _homeUiState.value.copy(homeClockDateGap = clamped)
+        if (isLandscape) {
+            prefs.homeClockDateGapLand = clamped
+            _homeUiState.value = _homeUiState.value.copy(homeClockDateGapLand = clamped)
+        } else {
+            prefs.homeClockDateGap = clamped
+            _homeUiState.value = _homeUiState.value.copy(
+                homeClockDateGap = clamped,
+                homeClockDateGapLand = prefs.homeClockDateGapLand
+            )
+        }
     }
 
-    fun setHomeClockAppsGap(gap: Int) {
+    fun setHomeClockAppsGap(gap: Int, isLandscape: Boolean = false) {
         val clamped = gap.coerceIn(0, Constants.MAX_CLOCK_APPS_GAP)
-        prefs.homeClockAppsGap = clamped
-        _homeUiState.value = _homeUiState.value.copy(homeClockAppsGap = clamped)
+        if (isLandscape) {
+            prefs.homeClockAppsGapLand = clamped
+            _homeUiState.value = _homeUiState.value.copy(homeClockAppsGapLand = clamped)
+        } else {
+            prefs.homeClockAppsGap = clamped
+            _homeUiState.value = _homeUiState.value.copy(
+                homeClockAppsGap = clamped,
+                homeClockAppsGapLand = prefs.homeClockAppsGapLand
+            )
+        }
     }
 
-    fun setHomeAppsWidgetGap(gap: Int) {
+    fun setHomeAppsWidgetGap(gap: Int, isLandscape: Boolean = false) {
         val clamped = gap.coerceIn(0, Constants.MAX_APPS_WIDGET_GAP)
-        prefs.homeAppsWidgetGap = clamped
-        _homeUiState.value = _homeUiState.value.copy(homeAppsWidgetGap = clamped)
+        if (isLandscape) {
+            prefs.homeAppsWidgetGapLand = clamped
+            _homeUiState.value = _homeUiState.value.copy(homeAppsWidgetGapLand = clamped)
+        } else {
+            prefs.homeAppsWidgetGap = clamped
+            _homeUiState.value = _homeUiState.value.copy(
+                homeAppsWidgetGap = clamped,
+                homeAppsWidgetGapLand = prefs.homeAppsWidgetGapLand
+            )
+        }
+    }
+
+    fun setHomeSideMargin(margin: Int, isLandscape: Boolean = false) {
+        val clamped = margin.coerceIn(0, Constants.MAX_HOME_SIDE_MARGIN)
+        if (isLandscape) {
+            prefs.homeSideMarginLand = clamped
+            _homeUiState.value = _homeUiState.value.copy(homeSideMarginLand = clamped)
+        } else {
+            prefs.homeSideMargin = clamped
+            _homeUiState.value = _homeUiState.value.copy(homeSideMargin = clamped)
+        }
     }
 
     fun setPageIndicatorVisible(visible: Boolean) {
@@ -2423,7 +2562,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _homeUiState.value = _homeUiState.value.copy(iconSourceMode = mode)
         _appsDrawerUiState.value = _appsDrawerUiState.value.copy(iconSourceMode = mode)
         IconUtility.clearCache()
-        viewModelScope.launch(Dispatchers.Default) { preWarmDrawerIcons() }
+        schedulePreWarmDrawerIcons()
     }
 
     fun setIconShape(shape: Int) {
@@ -2439,6 +2578,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _homeUiState.value = _homeUiState.value.copy(iconTintContrast = prefs.iconTintContrast)
         _appsDrawerUiState.value = _appsDrawerUiState.value.copy(iconTintContrast = prefs.iconTintContrast)
         prefs.triggerForceRefreshHome()
+        schedulePreWarmDrawerIcons()
     }
 
     fun setSelectedIconPackPackage(pkg: String) {
@@ -2446,7 +2586,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _homeUiState.value = _homeUiState.value.copy(selectedIconPackPackage = pkg)
         _appsDrawerUiState.value = _appsDrawerUiState.value.copy(selectedIconPackPackage = pkg)
         IconUtility.clearCache()
-        viewModelScope.launch(Dispatchers.Default) { preWarmDrawerIcons() }
+        schedulePreWarmDrawerIcons()
     }
 
     fun setIconPackFallbackMode(mode: Int) {
@@ -2457,12 +2597,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _homeUiState.value = _homeUiState.value.copy(iconPackFallbackMode = clamped)
         _appsDrawerUiState.value = _appsDrawerUiState.value.copy(iconPackFallbackMode = clamped)
         prefs.triggerForceRefreshHome()
-        viewModelScope.launch(Dispatchers.Default) { preWarmDrawerIcons() }
+        schedulePreWarmDrawerIcons()
     }
 
     fun setDrawerShowIcons(enabled: Boolean) {
         prefs.drawerShowIcons = enabled
         _appsDrawerUiState.value = _appsDrawerUiState.value.copy(drawerShowIcons = enabled)
+        if (enabled) schedulePreWarmDrawerIcons()
     }
 
     fun setAppDrawerSortOrder(order: Int) {
@@ -2517,11 +2658,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _appsDrawerUiState.value = _appsDrawerUiState.value.copy(extendHomeAppsArea = enabled)
     }
 
-    fun setHomeAppsYOffset(offset: Int) {
-        val max = _homeUiState.value.maxHomeAppsYOffset
-        val clamped = offset.coerceIn(Constants.MIN_HOME_APPS_Y_OFFSET, max)
-        prefs.homeAppsYOffset = clamped
-        _homeUiState.value = _homeUiState.value.copy(homeAppsYOffset = clamped)
+    fun setHomeAppsYOffset(offset: Int, isLandscape: Boolean = false) {
+        val clamped = if (isLandscape) {
+            offset.coerceIn(Constants.MIN_HOME_APPS_Y_OFFSET, Constants.MAX_HOME_APPS_Y_OFFSET)
+        } else {
+            offset.coerceIn(Constants.MIN_HOME_APPS_Y_OFFSET, Constants.MAX_HOME_APPS_Y_OFFSET)
+        }
+        if (isLandscape) {
+            prefs.homeAppsYOffsetLand = clamped
+            _homeUiState.value = _homeUiState.value.copy(homeAppsYOffsetLand = clamped)
+        } else {
+            prefs.homeAppsYOffset = clamped
+            _homeUiState.value = _homeUiState.value.copy(
+                homeAppsYOffset = clamped,
+                homeAppsYOffsetLand = prefs.homeAppsYOffsetLand
+            )
+        }
     }
 
     fun updateScreenHeightDp(heightDp: Int) {
@@ -2548,20 +2700,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val max = ((screenHDp / 2) - effectiveBottomDp - state.bottomWidgetMargin)
             .coerceIn(0, Constants.MAX_HOME_APPS_Y_OFFSET)
         if (state.maxHomeAppsYOffset != max) {
-            val newOffset = state.homeAppsYOffset.coerceAtMost(max)
-            _homeUiState.value = state.copy(
-                maxHomeAppsYOffset = max,
-                homeAppsYOffset = newOffset
-            )
-            if (newOffset != state.homeAppsYOffset) {
-                prefs.homeAppsYOffset = newOffset
-            }
+            _homeUiState.value = state.copy(maxHomeAppsYOffset = max)
         }
     }
 
-    fun setTextPaddingSize(size: Int) {
-        prefs.textPaddingSize = size
-        _homeUiState.value = _homeUiState.value.copy(textPaddingSize = size)
+    fun setTextPaddingSize(size: Int, isLandscape: Boolean = false) {
+        val clamped = size.coerceIn(Constants.MIN_TEXT_PADDING, Constants.MAX_TEXT_PADDING)
+        if (isLandscape) {
+            prefs.textPaddingSizeLand = clamped
+            _homeUiState.value = _homeUiState.value.copy(textPaddingSizeLand = clamped)
+        } else {
+            prefs.textPaddingSize = clamped
+            _homeUiState.value = _homeUiState.value.copy(
+                textPaddingSize = clamped,
+                textPaddingSizeLand = prefs.textPaddingSizeLand
+            )
+        }
     }
 
     fun setHomeAlignment(alignment: Int) {

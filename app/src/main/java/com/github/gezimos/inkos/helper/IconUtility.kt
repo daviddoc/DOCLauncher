@@ -17,6 +17,8 @@ import android.os.Build
 import android.os.UserHandle
 import android.util.LruCache
 import android.util.Log
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
@@ -42,23 +44,50 @@ object IconUtility {
     }
 
     private val tintFilterCache = java.util.concurrent.ConcurrentHashMap<Int, ColorMatrixColorFilter>()
+    private val imageBitmapCache: LruCache<String, ImageBitmap> = LruCache(400)
+    private val failedLookupCache: LruCache<String, Boolean> = LruCache(256)
 
     @Volatile var tintContrast: Float = 1.0f
     @Volatile var iconPackFallbackMode: Int = Constants.IconPackFallbackMode.AUTO
 
     fun clearCache() {
         bitmapCache.evictAll()
+        imageBitmapCache.evictAll()
+        failedLookupCache.evictAll()
         tintFilterCache.clear()
     }
 
     fun getCachedBitmap(key: String): Bitmap? {
-        return bitmapCache.get(key)
+        val cached = bitmapCache.get(key) ?: return null
+        if (cached.isRecycled) {
+            bitmapCache.remove(key)
+            imageBitmapCache.remove(key)
+            return null
+        }
+        return cached
+    }
+
+    fun getCachedImageBitmap(key: String): ImageBitmap? {
+        val bmp = getCachedBitmap(key) ?: return null
+        return imageBitmapCache.get(key) ?: bmp.asImageBitmap().also {
+            imageBitmapCache.put(key, it)
+        }
+    }
+
+    fun isKnownMissing(key: String): Boolean = failedLookupCache.get(key) == true
+
+    fun markMissing(key: String) {
+        failedLookupCache.put(key, true)
     }
 
     @Synchronized
     fun cacheBitmapIfAbsent(key: String, bitmap: Bitmap) {
-        if (bitmapCache.get(key) == null) {
+        if (bitmap.isRecycled) return
+        failedLookupCache.remove(key)
+        val existing = bitmapCache.get(key)
+        if (existing == null || existing.isRecycled) {
             bitmapCache.put(key, bitmap)
+            imageBitmapCache.put(key, bitmap.asImageBitmap())
         }
     }
 
@@ -126,8 +155,9 @@ object IconUtility {
         val isShortcutOverride = shortcutId != null && !isSynth
         val cacheKey = buildAppIconCacheKey(packageName, iconSourceMode, selectedIconPackPackage, sizePx, activityClass, userHandle, shortcutId, tintArgb, iconShapeId, bgArgb)
 
-        // Fast path: already cached
+        // Fast path: already cached or known missing
         getCachedBitmap(cacheKey)?.let { return cacheKey to it }
+        if (isKnownMissing(cacheKey)) return cacheKey to null
 
         if (iconSourceMode == 0) return cacheKey to null
 
@@ -237,7 +267,11 @@ object IconUtility {
             }
         } catch (_: Exception) { null }
 
-        if (bitmap != null) cacheBitmapIfAbsent(cacheKey, bitmap)
+        if (bitmap != null) {
+            cacheBitmapIfAbsent(cacheKey, bitmap)
+        } else {
+            markMissing(cacheKey)
+        }
         return cacheKey to bitmap
     }
 

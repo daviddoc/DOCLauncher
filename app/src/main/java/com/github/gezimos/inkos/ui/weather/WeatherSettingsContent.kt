@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -272,7 +272,7 @@ fun WeatherSettingsContent(
                             .heightIn(max = 260.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(results, key = { it.id }) { city ->
+                        itemsIndexed(results, key = { index, city -> "settings_res_${index}_${city.id}" }) { _, city ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

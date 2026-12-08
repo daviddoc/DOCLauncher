@@ -100,11 +100,88 @@ fun Context.launchCalendar() {
     CrashHandler.logUserAction("Calendar App Launched")
 }
 
-fun Context.launchCalendarEvent(eventId: Long) {
-    try {
-        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
-        startActivity(Intent(Intent.ACTION_VIEW).setData(uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: Exception) {}
+fun Context.launchCalendarEvent(
+    eventId: Long,
+    beginTime: Long = 0L,
+    endTime: Long = 0L
+) {
+    val chooserTitle = runCatching {
+        getString(com.github.gezimos.inkos.R.string.events_open_with_chooser)
+    }.getOrDefault("Open event with")
+
+    fun tryLaunchDefaultOrChooser(intent: Intent): Boolean {
+        val pm = packageManager
+        val resolved = try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                pm.resolveActivity(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+        val matchingActivities = try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        val resolvedPkg = resolved?.activityInfo?.packageName
+        val hasConcreteDefault = !resolvedPkg.isNullOrBlank() &&
+            resolvedPkg != "android" &&
+            !resolvedPkg.contains("resolver", ignoreCase = true)
+
+        if (hasConcreteDefault) {
+            val directAttempt = runCatching {
+                startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            if (directAttempt.isSuccess) return true
+        }
+
+        if (matchingActivities.isNotEmpty() || resolved != null) {
+            val chooserIntent = Intent.createChooser(intent, chooserTitle).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { startActivity(chooserIntent) }.isSuccess) return true
+        }
+        return false
+    }
+
+    val eventUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+    val viewEventIntent = Intent(Intent.ACTION_VIEW, eventUri).apply {
+        if (beginTime > 0L) putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginTime)
+        if (endTime > 0L) putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endTime)
+    }
+    if (tryLaunchDefaultOrChooser(viewEventIntent)) return
+
+    val editEventIntent = Intent(Intent.ACTION_EDIT, eventUri).apply {
+        if (beginTime > 0L) putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginTime)
+        if (endTime > 0L) putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endTime)
+    }
+    if (tryLaunchDefaultOrChooser(editEventIntent)) return
+
+    val targetTime = if (beginTime > 0L) beginTime else System.currentTimeMillis()
+    val timeUri = CalendarContract.CONTENT_URI.buildUpon()
+        .appendPath("time")
+        .appendPath(targetTime.toString())
+        .build()
+    if (tryLaunchDefaultOrChooser(Intent(Intent.ACTION_VIEW, timeUri))) return
+
+    val calendarCategoryIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR)
+    tryLaunchDefaultOrChooser(calendarCategoryIntent)
 }
 
 fun Context.openDialerApp() {

@@ -295,28 +295,39 @@ data class MoonPhaseInfo(
 
 object WeatherFormatters {
 
-    fun convertTemperature(celsius: Double, unit: TemperatureUnit): Double = when (unit) {
-        TemperatureUnit.CELSIUS -> celsius
-        TemperatureUnit.FAHRENHEIT -> (celsius * 9.0 / 5.0) + 32.0
+    private fun Double.safeRoundToInt(fallback: Int = 0): Int =
+        if (isFinite()) roundToInt() else fallback
+
+    fun convertTemperature(celsius: Double, unit: TemperatureUnit): Double {
+        if (!celsius.isFinite()) return 0.0
+        return when (unit) {
+            TemperatureUnit.CELSIUS -> celsius
+            TemperatureUnit.FAHRENHEIT -> (celsius * 9.0 / 5.0) + 32.0
+        }
     }
 
     fun formatTemperature(celsius: Double, unit: TemperatureUnit, includeUnit: Boolean = false): String {
-        val rounded = convertTemperature(celsius, unit).roundToInt()
+        if (!celsius.isFinite()) return if (includeUnit) "--${unit.symbol}" else "--°"
+        val rounded = convertTemperature(celsius, unit).safeRoundToInt()
         return if (includeUnit) "$rounded${unit.symbol}" else "$rounded°"
     }
 
-    fun convertWindSpeed(kmh: Double, unit: WindSpeedUnit): Double = when (unit) {
-        WindSpeedUnit.KMH -> kmh
-        WindSpeedUnit.MPH -> kmh * 0.621371
-        WindSpeedUnit.MS -> kmh / 3.6
+    fun convertWindSpeed(kmh: Double, unit: WindSpeedUnit): Double {
+        if (!kmh.isFinite()) return 0.0
+        return when (unit) {
+            WindSpeedUnit.KMH -> kmh
+            WindSpeedUnit.MPH -> kmh * 0.621371
+            WindSpeedUnit.MS -> kmh / 3.6
+        }
     }
 
     fun formatWindSpeed(kmh: Double, unit: WindSpeedUnit): String {
+        if (!kmh.isFinite()) return "-- ${unit.label}"
         val value = convertWindSpeed(kmh, unit)
         val formatted = if (unit == WindSpeedUnit.MS) {
             String.format(java.util.Locale.US, "%.1f", value)
         } else {
-            value.roundToInt().toString()
+            value.safeRoundToInt().toString()
         }
         return "$formatted ${unit.label}"
     }
@@ -329,28 +340,31 @@ object WeatherFormatters {
     }
 
     fun formatPrecipitationMm(mm: Double): String {
-        return if (mm < 0.05) {
-            "0 mm"
-        } else if (mm < 10.0) {
+        if (!mm.isFinite() || mm < 0.05) {
+            return "0 mm"
+        }
+        return if (mm < 10.0) {
             String.format(java.util.Locale.US, "%.1f mm", mm)
         } else {
-            "${mm.roundToInt()} mm"
+            "${mm.safeRoundToInt()} mm"
         }
     }
 
     fun formatVisibility(meters: Double, windUnit: WindSpeedUnit): String {
+        if (!meters.isFinite() || meters < 0.0) return "--"
         return if (windUnit == WindSpeedUnit.MPH) {
             val miles = meters / 1609.34
-            if (miles >= 10.0) "${miles.roundToInt()} mi"
+            if (miles >= 10.0) "${miles.safeRoundToInt()} mi"
             else String.format(java.util.Locale.US, "%.1f mi", miles)
         } else {
             val km = meters / 1000.0
-            if (km >= 10.0) "${km.roundToInt()} km"
+            if (km >= 10.0) "${km.safeRoundToInt()} km"
             else String.format(java.util.Locale.US, "%.1f km", km)
         }
     }
 
-    fun formatPressure(hpa: Double): String = "${hpa.roundToInt()} hPa"
+    fun formatPressure(hpa: Double): String =
+        if (hpa.isFinite()) "${hpa.safeRoundToInt()} hPa" else "--"
 
     fun extractTimeHHmm(isoDateTime: String): String {
         val idx = isoDateTime.indexOf('T')
