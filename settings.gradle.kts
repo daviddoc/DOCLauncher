@@ -18,4 +18,4 @@ dependencyResolutionManagement {
 }
 
 include(":app")
-rootProject.name = "InkLauncher"
+rootProject.name = "DOCLauncher"

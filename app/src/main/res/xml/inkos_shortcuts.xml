@@ -9,7 +9,7 @@
         android:shortcutLongLabel="@string/shortcut_app_drawer_short">
         <intent
             android:action="com.github.gezimos.inkos.action.OPEN_APP_DRAWER"
-            android:targetPackage="com.aistudio.inkosplus.xkmpqz"
+            android:targetPackage="es.doc.doclauncher"
             android:targetClass="com.github.gezimos.inkos.MainActivity" />
     </shortcut>
 
@@ -21,7 +21,7 @@
         android:shortcutLongLabel="@string/shortcut_letters_short">
         <intent
             android:action="com.github.gezimos.inkos.action.OPEN_NOTIFICATIONS"
-            android:targetPackage="com.aistudio.inkosplus.xkmpqz"
+            android:targetPackage="es.doc.doclauncher"
             android:targetClass="com.github.gezimos.inkos.MainActivity" />
     </shortcut>
 
@@ -33,7 +33,7 @@
         android:shortcutLongLabel="@string/shortcut_simple_tray_short">
         <intent
             android:action="com.github.gezimos.inkos.action.OPEN_SIMPLE_TRAY"
-            android:targetPackage="com.aistudio.inkosplus.xkmpqz"
+            android:targetPackage="es.doc.doclauncher"
             android:targetClass="com.github.gezimos.inkos.MainActivity" />
     </shortcut>
 
@@ -45,7 +45,7 @@
         android:shortcutLongLabel="@string/shortcut_hub_short">
         <intent
             android:action="com.github.gezimos.inkos.action.OPEN_HUB"
-            android:targetPackage="com.aistudio.inkosplus.xkmpqz"
+            android:targetPackage="es.doc.doclauncher"
             android:targetClass="com.github.gezimos.inkos.MainActivity" />
     </shortcut>
 
@@ -57,7 +57,7 @@
         android:shortcutLongLabel="@string/shortcut_recents_short">
         <intent
             android:action="com.github.gezimos.inkos.action.OPEN_RECENTS"
-            android:targetPackage="com.aistudio.inkosplus.xkmpqz"
+            android:targetPackage="es.doc.doclauncher"
             android:targetClass="com.github.gezimos.inkos.MainActivity" />
     </shortcut>
 
@@ -69,7 +69,7 @@
         android:shortcutLongLabel="@string/shortcut_settings_short">
         <intent
             android:action="com.github.gezimos.inkos.action.OPEN_SETTINGS"
-            android:targetPackage="com.aistudio.inkosplus.xkmpqz"
+            android:targetPackage="es.doc.doclauncher"
             android:targetClass="com.github.gezimos.inkos.MainActivity" />
     </shortcut>
 

@@ -7,7 +7,7 @@
     <string name="shortcut_simple_tray_short">Bandeja simple</string>
     <string name="shortcut_hub_short">Centro</string>
     <string name="shortcut_recents_short">Recientes</string>
-    <string name="shortcut_settings_short">Ajustes de InkLauncher</string>
+    <string name="shortcut_settings_short">Ajustes de DOCLauncher</string>
     <string name="shortcut_tab_apps">Apps</string>
     <string name="shortcut_tab_pinned">Fijados</string>
 
@@ -96,7 +96,7 @@
     <string name="settings_gestures_title">Gestos</string>
     <string name="settings_hidden_apps_title">Apps ocultas</string>
     <string name="settings_advanced_title">Avanzado</string>
-    <string name="settings_exit_inkos_title">Salir de InkLauncher</string>
+    <string name="settings_exit_inkos_title">Salir de DOCLauncher</string>
     <string name="fonts_settings_title">Tipografía</string>
     <string name="look_feel_settings_title">Apariencia</string>
     <string name="gestures_settings_title">Gestos</string>
@@ -364,7 +364,7 @@
 
     <!-- Gesture actions -->
     <string name="open_app">Apps</string>
-    <string name="gesture_tab_inkos">InkLauncher</string>
+    <string name="gesture_tab_inkos">DOCLauncher</string>
     <string name="gesture_tab_system">Sistema</string>
     <string name="private_space">Espacio privado</string>
     <string name="next_page">Ir a la página siguiente</string>
@@ -415,7 +415,7 @@
     <string name="app_shortcuts">Accesos directos de apps</string>
     <string name="shortcuts_selected">%1$d seleccionados</string>
     <string name="no_app_shortcuts">No hay accesos directos disponibles</string>
-    <string name="no_inkos_shortcuts">Sin accesos directos de InkLauncher</string>
+    <string name="no_inkos_shortcuts">Sin accesos directos de DOCLauncher</string>
     <string name="no_pinned_shortcuts">No hay accesos fijados. Puedes crearlos desde navegadores (como Chrome, Firefox o Brave) o apps como Activity Launcher.</string>
     <string name="system_shortcuts_search_hint">Los accesos del sistema ahora están disponibles desde la búsqueda. Activa la búsqueda de ajustes en Cajón de apps / Búsqueda.</string>
     <string name="shortcut_icon">Icono de acceso directo</string>
@@ -524,7 +524,7 @@
     <string name="wallpaper_visibility">Visibilidad del fondo</string>
     <string name="wallpaper_set">APLICAR</string>
     <string name="set_wallpaper_for">Establecer fondo para</string>
-    <string name="wallpaper_inkos">InkLauncher</string>
+    <string name="wallpaper_inkos">DOCLauncher</string>
     <string name="wallpaper_android">Android</string>
     <string name="wallpaper_home_screen">Pantalla de inicio</string>
     <string name="wallpaper_lock_screen">Pantalla de bloqueo</string>
@@ -558,7 +558,7 @@
 
     <!-- Quick Menu -->
     <string name="quick_menu">MENÚ RÁPIDO</string>
-    <string name="inkos_settings">Ajustes de InkLauncher</string>
+    <string name="inkos_settings">Ajustes de DOCLauncher</string>
     <string name="system_settings">Ajustes del sistema</string>
 
     <!-- Media player -->
@@ -570,7 +570,7 @@
 
     <!-- Private Space -->
     <string name="alert_requires_android_v">Esta función requiere Android 15 o superior.</string>
-    <string name="toast_private_space_default_home_screen">InkLauncher debe ser el lanzador predeterminado para acceder al espacio privado.</string>
+    <string name="toast_private_space_default_home_screen">DOCLauncher debe ser el lanzador predeterminado para acceder al espacio privado.</string>
     <string name="toast_private_space_locked">Espacio privado bloqueado</string>
     <string name="toast_private_space_unlocked">Espacio privado desbloqueado</string>
     <string name="toast_private_space_not_available">El espacio privado no está disponible</string>
@@ -597,13 +597,13 @@
     <string name="privacy_policy">Política de privacidad</string>
     <string name="privacy_updated">Última actualización: diciembre de 2025</string>
     <string name="privacy_no_data_title">Sin recopilación de datos</string>
-    <string name="privacy_no_data_body">InkLauncher no te rastrea. No recopilamos, almacenamos ni compartimos tus datos personales.</string>
+    <string name="privacy_no_data_body">DOCLauncher no te rastrea. No recopilamos, almacenamos ni compartimos tus datos personales.</string>
     <string name="privacy_no_server_title">Sin conexiones a servidores</string>
-    <string name="privacy_no_server_body">InkLauncher no se conecta a ningún servidor externo. Todo funciona de manera completamente local en tu dispositivo.</string>
+    <string name="privacy_no_server_body">DOCLauncher no se conecta a ningún servidor externo. Todo funciona de manera completamente local en tu dispositivo.</string>
     <string name="privacy_local_title">Solo datos locales</string>
-    <string name="privacy_local_body">InkLauncher solo muestra información que ya existe en tu dispositivo. Nada sale de él.</string>
+    <string name="privacy_local_body">DOCLauncher solo muestra información que ya existe en tu dispositivo. Nada sale de él.</string>
     <string name="privacy_open_source_title">Código abierto</string>
-    <string name="privacy_open_source_body">InkLauncher es de código abierto. Puedes revisar el código fuente en GitHub para verificarlo.</string>
+    <string name="privacy_open_source_body">DOCLauncher es de código abierto. Puedes revisar el código fuente en GitHub para verificarlo.</string>
     <string name="ofl_title">Open Font License 1.1</string>
 
     <!-- Onboarding -->
@@ -625,8 +625,8 @@
     <string name="onboarding_set_default">ESTABLECER COMO PREDETERMINADO</string>
 
     <!-- Accessibility -->
-    <string name="accessibility_service_name">Servicio de acciones de InkLauncher</string>
-    <string name="accessibility_service_description">InkLauncher utiliza este servicio de accesibilidad únicamente para ejecutar acciones del sistema asignadas a gestos: bloquear pantalla, abrir recientes, abrir ajustes rápidos y abrir el menú de apagado. No lee, recopila ni transmite contenido de pantalla ni datos personales.</string>
+    <string name="accessibility_service_name">Servicio de acciones de DOCLauncher</string>
+    <string name="accessibility_service_description">DOCLauncher utiliza este servicio de accesibilidad únicamente para ejecutar acciones del sistema asignadas a gestos: bloquear pantalla, abrir recientes, abrir ajustes rápidos y abrir el menú de apagado. No lee, recopila ni transmite contenido de pantalla ni datos personales.</string>
     <string name="can_not_delete_system_apps">No se pueden desinstalar apps del sistema</string>
     <string name="drawer_list_empty_hint">No se encontraron apps</string>
     <string name="long_press_for_settings">Mantén pulsado en cualquier zona para abrir ajustes</string>
@@ -684,15 +684,15 @@
     <string name="perm_write_settings_title">Modificar ajustes del sistema</string>
     <string name="perm_write_settings_body">La app necesita permiso para modificar ajustes del sistema y controlar el brillo de pantalla. Se abrirán los ajustes de Android.</string>
     <string name="perm_notification_title">Acceso a notificaciones</string>
-    <string name="perm_notification_body">InkLauncher necesita acceso a notificaciones para mostrarlas aquí. Se abrirán los ajustes de Android.</string>
+    <string name="perm_notification_body">DOCLauncher necesita acceso a notificaciones para mostrarlas aquí. Se abrirán los ajustes de Android.</string>
     <string name="bluetooth_permission_required_title">PERMISO DE BLUETOOTH REQUERIDO:</string>
     <string name="bluetooth_permission_required_body">Esta herramienta es útil para dispositivos sin historial de Bluetooth. Permisos pendientes: %1$s. Concédelos para usar Bluetooth.</string>
 
     <!-- Widgets (Android home/lock screen) -->
-    <string name="quote_widget_label">Cita de InkLauncher</string>
+    <string name="quote_widget_label">Cita de DOCLauncher</string>
     <string name="quote_widget_description">Muestra una cita en el inicio</string>
     <string name="quote_widget_loading">Cargando…</string>
-    <string name="notification_widget_label">Notificaciones InkLauncher</string>
+    <string name="notification_widget_label">Notificaciones DOCLauncher</string>
     <string name="notification_widget_description">Muestra el conteo de apps recientes</string>
 
     <!-- Settings item descriptions -->
@@ -850,7 +850,7 @@
     <string name="desc_simple_tray_filter">Filtro de apps para bandeja simple</string>
 
     <string name="accessibility_permission_title">Permiso de accesibilidad requerido</string>
-    <string name="accessibility_permission_message">InkLauncher necesita acceso al servicio de accesibilidad para ejecutar esta acción de gesto (bloquear pantalla, apps recientes, ajustes rápidos o menú de apagado).\n\nEste servicio solo realiza la acción del sistema que has asignado. No lee contenido en pantalla, ni recopila ni transmite información personal.\n\nSe abrirán los ajustes de accesibilidad para activar el servicio de InkLauncher.</string>
+    <string name="accessibility_permission_message">DOCLauncher necesita acceso al servicio de accesibilidad para ejecutar esta acción de gesto (bloquear pantalla, apps recientes, ajustes rápidos o menú de apagado).\n\nEste servicio solo realiza la acción del sistema que has asignado. No lee contenido en pantalla, ni recopila ni transmite información personal.\n\nSe abrirán los ajustes de accesibilidad para activar el servicio de DOCLauncher.</string>
     <string name="btn_deny">Rechazar</string>
     <string name="btn_allow">Permitir</string>
     <string name="write_settings_permission_title">Modificar ajustes del sistema</string>
@@ -959,7 +959,7 @@
     <string name="home_widgets_infinite_scroll_desc_off">Normal: en los extremos pasa directamente al gesto de pantalla</string>
 
     <string name="pin_shortcut_confirm_title">¿Añadir acceso directo?</string>
-    <string name="pin_shortcut_confirm_message">¿Permitir que \"%2$s\" añada el acceso directo \"%1$s\" a InkLauncher?</string>
+    <string name="pin_shortcut_confirm_message">¿Permitir que \"%2$s\" añada el acceso directo \"%1$s\" a DOCLauncher?</string>
 
     <string name="bookmarks_title">Marcadores</string>
     <string name="desc_bookmarks_settings">Sincronizar marcadores web, vista en árbol e iconos</string>

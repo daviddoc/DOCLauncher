@@ -12,7 +12,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.aistudio.inkosplus.xkmpqz"
+        applicationId = "es.doc.doclauncher"
         minSdk = 26
         targetSdk = 36
         versionCode = 101013
@@ -58,7 +58,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            resValue("string", "app_name", "InkLauncher")
+            resValue("string", "app_name", "DOCLauncher")
             signingConfig = signingConfigs.getByName("debugConfig")
         }
 
@@ -70,7 +70,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            resValue("string", "app_name", "InkLauncher")
+            resValue("string", "app_name", "DOCLauncher")
             signingConfig = signingConfigs.getByName("release")
         }
     }

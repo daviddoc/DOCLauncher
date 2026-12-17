@@ -558,7 +558,7 @@
 
     <!-- Quick Menu -->
     <string name="quick_menu">QUICK MENU</string>
-    <string name="inkos_settings">InkLauncher Settings</string>
+    <string name="inkos_settings">DOCLauncher Settings</string>
     <string name="system_settings">System Settings</string>
 
     <!-- Media player -->
@@ -625,7 +625,7 @@
     <string name="onboarding_set_default">SET DEFAULT LAUNCHER</string>
 
     <!-- Accessibility -->
-    <string name="accessibility_service_name">InkLauncher Actions Service</string>
+    <string name="accessibility_service_name">DOCLauncher Actions Service</string>
     <string name="accessibility_service_description">inkOS uses this accessibility service solely to perform system actions you assign to gestures: lock screen, open recent apps, open quick settings, and open the power dialog. This service does not read, collect, store, or share any screen content, personal data, or user information. No data leaves your device.</string>
     <string name="can_not_delete_system_apps">Can\'t Delete System Apps</string>
     <string name="drawer_list_empty_hint">No apps found</string>
@@ -689,10 +689,10 @@
     <string name="bluetooth_permission_required_body">This particular tool is only useful for Mudita Kompakt or other phones that do not have Bluetooth History. Missing permissions: %1$s. Please grant permissions to use Bluetooth features.</string>
 
     <!-- Widgets (Android home/lock screen) -->
-    <string name="quote_widget_label">InkLauncher Quote</string>
+    <string name="quote_widget_label">DOCLauncher Quote</string>
     <string name="quote_widget_description">Display quote on home</string>
     <string name="quote_widget_loading">Loading…</string>
-    <string name="notification_widget_label">InkLauncher Notification LS</string>
+    <string name="notification_widget_label">DOCLauncher Notification LS</string>
     <string name="notification_widget_description">Shows count for most recent apps</string>
 
     <!-- Settings item descriptions -->
@@ -959,7 +959,7 @@
     <string name="home_widgets_infinite_scroll_desc_off">Normal: stops at ends and passes edge swipes to the screen gesture</string>
 
     <string name="pin_shortcut_confirm_title">Add shortcut?</string>
-    <string name="pin_shortcut_confirm_message">Allow \"%2$s\" to add the shortcut \"%1$s\" to InkLauncher?</string>
+    <string name="pin_shortcut_confirm_message">Allow \"%2$s\" to add the shortcut \"%1$s\" to DOCLauncher?</string>
 
     <string name="bookmarks_title">Bookmarks</string>
     <string name="desc_bookmarks_settings">Sync web bookmarks, tree view &amp; icon options</string>
