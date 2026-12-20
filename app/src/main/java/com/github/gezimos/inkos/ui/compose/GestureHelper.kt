@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -440,6 +441,17 @@ fun Modifier.gestureHelper(
     val currentPageMoveThresholdPx = androidx.compose.runtime.rememberUpdatedState(
         (thresholdPx * shortSwipeRatio * scrollPageMoveMultiplier).toInt().coerceAtLeast(8)
     )
+    val bottomSystemGestureInsetPx = WindowInsets.systemGestures.getBottom(density)
+    val minBottomGestureGuardPx = remember(context, density) {
+        if (com.github.gezimos.inkos.helper.isGestureNavigationEnabled(context)) {
+            with(density) { 28.dp.roundToPx() }
+        } else {
+            0
+        }
+    }
+    val currentBottomGestureGuardPx = androidx.compose.runtime.rememberUpdatedState(
+        maxOf(bottomSystemGestureInsetPx, minBottomGestureGuardPx)
+    )
 
     val gestureDetector = remember(thresholdPx, shortSwipeRatio, longSwipeRatio) {
         GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -609,6 +621,15 @@ fun Modifier.gestureHelper(
     return this.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            val bottomGuardPx = currentBottomGestureGuardPx.value
+            if (bottomGuardPx > 0 && size.height > 0 && down.position.y >= size.height - bottomGuardPx) {
+                return@awaitEachGesture
+            }
+            var lastX = down.position.x
+            var lastY = down.position.y
+            var lastTime = down.uptimeMillis
+            var ended = false
+
             var motionEvent = MotionEvent.obtain(
                 down.uptimeMillis,
                 down.uptimeMillis,
@@ -619,48 +640,68 @@ fun Modifier.gestureHelper(
             )
             gestureDetector.onTouchEvent(motionEvent)
             motionEvent.recycle()
-            
+
             var multiTouchActive = false
-            do {
-                val event = awaitPointerEvent()
-                val pressedCount = event.changes.count { it.pressed }
+            try {
+                do {
+                    val event = awaitPointerEvent()
+                    val pressedCount = event.changes.count { it.pressed }
 
-                if (pressedCount >= 2) {
-                    if (!multiTouchActive) {
-                        multiTouchActive = true
-                        val first = event.changes.firstOrNull()
-                        if (first != null) {
-                            val cancelEvent = MotionEvent.obtain(
-                                first.uptimeMillis,
-                                first.uptimeMillis,
-                                MotionEvent.ACTION_CANCEL,
-                                first.position.x,
-                                first.position.y,
-                                0
-                            )
-                            gestureDetector.onTouchEvent(cancelEvent)
-                            cancelEvent.recycle()
+                    if (pressedCount >= 2) {
+                        if (!multiTouchActive) {
+                            multiTouchActive = true
+                            ended = true
+                            val first = event.changes.firstOrNull()
+                            if (first != null) {
+                                val cancelEvent = MotionEvent.obtain(
+                                    first.uptimeMillis,
+                                    first.uptimeMillis,
+                                    MotionEvent.ACTION_CANCEL,
+                                    first.position.x,
+                                    first.position.y,
+                                    0
+                                )
+                                gestureDetector.onTouchEvent(cancelEvent)
+                                cancelEvent.recycle()
+                            }
                         }
+                        continue
                     }
-                    continue
-                }
-                if (multiTouchActive) continue
+                    if (multiTouchActive) continue
 
-                val change = event.changes.firstOrNull() ?: break
-                motionEvent = MotionEvent.obtain(
-                    change.uptimeMillis,
-                    change.uptimeMillis,
-                    when {
-                        change.pressed -> MotionEvent.ACTION_MOVE
-                        else -> MotionEvent.ACTION_UP
-                    },
-                    change.position.x,
-                    change.position.y,
-                    0
-                )
-                gestureDetector.onTouchEvent(motionEvent)
-                motionEvent.recycle()
-            } while (event.changes.any { it.pressed })
+                    val change = event.changes.firstOrNull() ?: break
+                    lastX = change.position.x
+                    lastY = change.position.y
+                    lastTime = change.uptimeMillis
+                    val action = if (change.pressed) MotionEvent.ACTION_MOVE else MotionEvent.ACTION_UP
+                    if (action == MotionEvent.ACTION_UP) {
+                        ended = true
+                    }
+                    motionEvent = MotionEvent.obtain(
+                        change.uptimeMillis,
+                        change.uptimeMillis,
+                        action,
+                        change.position.x,
+                        change.position.y,
+                        0
+                    )
+                    gestureDetector.onTouchEvent(motionEvent)
+                    motionEvent.recycle()
+                } while (event.changes.any { it.pressed })
+            } finally {
+                if (!ended) {
+                    val cancelEvent = MotionEvent.obtain(
+                        lastTime,
+                        lastTime,
+                        MotionEvent.ACTION_CANCEL,
+                        lastX,
+                        lastY,
+                        0
+                    )
+                    gestureDetector.onTouchEvent(cancelEvent)
+                    cancelEvent.recycle()
+                }
+            }
         }
     }
 }

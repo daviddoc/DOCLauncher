@@ -340,6 +340,8 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         if (isOnboarding()) return
         super.onNewIntent(intent)
+        setIntent(intent)
+        ensureLauncherSurfaceVisible(forceRedraw = true)
         if (intent.getBooleanExtra("OPEN_SIMPLE_TRAY", false)) {
             navigateToSimpleTray()
             return
@@ -399,7 +401,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun backToHomeScreen() {
         if (!::navController.isInitialized) return
-        navController.popBackStack(R.id.mainFragment, false)
+        if (navController.currentDestination?.id != R.id.mainFragment) {
+            val popped = navController.popBackStack(R.id.mainFragment, false)
+            if (!popped && navController.currentDestination?.id != R.id.mainFragment) {
+                runCatching { navController.navigate(R.id.mainFragment) }
+            }
+        }
+        ensureLauncherSurfaceVisible(forceRedraw = true)
         try {
             com.github.gezimos.inkos.helper.utils.EinkRefreshHelper.refreshEink(
                 this,
@@ -411,8 +419,72 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
+    private fun syncWindowBackgroundAndWallpaper() {
+        if (!::prefs.isInitialized) return
+        try {
+            val showSystemWallpaper =
+                prefs.backgroundOpacity < 255 && prefs.inkosWallpaperPath.isNullOrBlank()
+            if (showSystemWallpaper) {
+                window.addFlags(LayoutParams.FLAG_SHOW_WALLPAPER)
+                window.setBackgroundDrawable(
+                    android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+                )
+            } else {
+                val rawBg = try {
+                    com.github.gezimos.inkos.style.resolveThemeColors(this).second
+                } catch (_: Exception) {
+                    prefs.backgroundColor
+                }
+                val opaqueBg = if ((rawBg ushr 24) == 0) rawBg or (0xFF shl 24) else rawBg
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(opaqueBg))
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun ensureLauncherSurfaceVisible(forceRedraw: Boolean = false) {
+        if (isFinishing || isDestroyed) return
+        try {
+            com.github.gezimos.inkos.helper.utils.EinkRefreshHelper.clearOverlays(this)
+            syncWindowBackgroundAndWallpaper()
+            if (::binding.isInitialized) {
+                if (binding.root.visibility != android.view.View.VISIBLE) {
+                    binding.root.visibility = android.view.View.VISIBLE
+                }
+                if (binding.root.alpha < 1f) {
+                    binding.root.alpha = 1f
+                }
+            }
+            if (::navController.isInitialized && navController.currentDestination == null) {
+                runCatching { navController.navigate(R.id.mainFragment) }
+            }
+            if (forceRedraw) {
+                window.decorView.post {
+                    if (isFinishing || isDestroyed) return@post
+                    try {
+                        if (::binding.isInitialized) {
+                            binding.root.requestLayout()
+                            binding.root.invalidate()
+                        }
+                        window.decorView.invalidate()
+                        window.decorView.postInvalidateOnAnimation()
+                    } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
     @RequiresPermission(anyOf = ["android.permission.READ_WALLPAPER_INTERNAL", Manifest.permission.MANAGE_EXTERNAL_STORAGE])
     override fun onCreate(savedInstanceState: Bundle?) {
+        prefs = Prefs(this)
+        val initialThemeMode = when (prefs.appTheme) {
+            Constants.Theme.Light -> AppCompatDelegate.MODE_NIGHT_NO
+            Constants.Theme.Dark -> AppCompatDelegate.MODE_NIGHT_YES
+            Constants.Theme.System -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        }
+        if (AppCompatDelegate.getDefaultNightMode() != initialThemeMode) {
+            AppCompatDelegate.setDefaultNightMode(initialThemeMode)
+        }
+
         val isCrashRecovery = intent?.getBooleanExtra(EXTRA_CRASH_RECOVERY, false) == true
         // Discard saved fragment backstack when recovering from a crash so a broken screen isn't reopened immediately
         super.onCreate(if (isCrashRecovery) null else savedInstanceState)
@@ -441,8 +513,6 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
-        prefs = Prefs(this)
 
         try {
             VH.init(applicationContext, prefs)
@@ -486,19 +556,13 @@ class MainActivity : AppCompatActivity() {
 
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler(applicationContext))
 
-        val themeMode = when (prefs.appTheme) {
-            Constants.Theme.Light -> AppCompatDelegate.MODE_NIGHT_NO
-            Constants.Theme.Dark -> AppCompatDelegate.MODE_NIGHT_YES
-            Constants.Theme.System -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-        }
-        AppCompatDelegate.setDefaultNightMode(themeMode)
-
         val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)
         val isDarkTheme = prefs.getResolvedTheme() == Constants.Theme.Dark
         windowInsetsController.isAppearanceLightNavigationBars = !isDarkTheme
         windowInsetsController.isAppearanceLightStatusBars = !isDarkTheme
 
-        // --- System bar colors ---
+        // --- System bar colors & backing window background ---
+        syncWindowBackgroundAndWallpaper()
         try {
             val rawBg = try { com.github.gezimos.inkos.style.resolveThemeColors(this).second } catch (_: Exception) { prefs.backgroundColor }
             val opaqueBg = if ((rawBg ushr 24) == 0) rawBg or (0xFF shl 24) else rawBg
@@ -554,7 +618,6 @@ class MainActivity : AppCompatActivity() {
                 prefs
             ) { allowEdgeSwipeBack && prefs.edgeSwipeBackEnabled }
         } catch (_: Exception) {}
-        viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         viewModel.getAppList(includeHiddenApps = true)
         
         try {
@@ -588,6 +651,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val returningFromBackground = wasInBackground
+        ensureLauncherSurfaceVisible(forceRedraw = returningFromBackground)
 
         // --- Home-only E-Ink refresh on resume ---
         try {
@@ -623,6 +688,9 @@ class MainActivity : AppCompatActivity() {
 
         window.decorView.postDelayed({
             if (isFinishing || isDestroyed) return@postDelayed
+            if (returningFromBackground) {
+                ensureLauncherSurfaceVisible(forceRedraw = true)
+            }
             try {
                 window.decorView.requestFocus()
                 val imm =
@@ -648,7 +716,8 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         try {
             wasInBackground = true
-                EditModeHelper.exitEditMode()
+            com.github.gezimos.inkos.helper.utils.EinkRefreshHelper.clearOverlays(this)
+            EditModeHelper.exitEditMode()
         } catch (_: Exception) {}
     }
 
@@ -726,12 +795,14 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: Exception) {}
             }
         } catch (_: Exception) {}
+        syncWindowBackgroundAndWallpaper()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
 
         if (hasFocus) {
+            ensureLauncherSurfaceVisible(forceRedraw = true)
             val fragment = supportFragmentManager.findFragmentById(R.id.nav_host_fragment)
             val homeFragment =
                 fragment?.childFragmentManager?.fragments?.find { it is com.github.gezimos.inkos.ui.HomeFragmentCompose } as? com.github.gezimos.inkos.ui.HomeFragmentCompose

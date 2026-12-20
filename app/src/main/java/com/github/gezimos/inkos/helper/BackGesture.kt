@@ -48,7 +48,7 @@ class BackGesture(
                         prevX = ev.x
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
                     if (active) {
                         val dy = ev.y - initialY
                         val absX = kotlin.math.abs(totalX)
@@ -64,6 +64,9 @@ class BackGesture(
                             } catch (_: Exception) {}
                         }
                     }
+                    active = false
+                }
+                MotionEvent.ACTION_CANCEL -> {
                     active = false
                 }
             }

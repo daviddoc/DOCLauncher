@@ -43,10 +43,8 @@
     <application
         android:name="com.github.gezimos.inkos.inkOS"
         android:allowBackup="true"
-        android:clearTaskOnLaunch="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="false"
-        android:excludeFromRecents="true"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -67,10 +65,12 @@
 
         <activity
             android:name="com.github.gezimos.inkos.MainActivity"
-            android:configChanges="uiMode"
+            android:configChanges="keyboard|keyboardHidden|mcc|mnc|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"
+            android:resumeWhilePausing="true"
+            android:stateNotNeeded="true"
             android:taskAffinity=""
             android:windowSoftInputMode="stateHidden">
             <intent-filter>
