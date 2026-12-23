@@ -47,6 +47,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var einkHelper: EinkHelper? = null
     private var wasInBackground: Boolean = false
+    private var lastAppliedWindowBgColor: Int? = null
     var allowEdgeSwipeBack: Boolean = true
     private var backGesture: com.github.gezimos.inkos.helper.BackGesture? = null
 
@@ -424,19 +425,20 @@ class MainActivity : AppCompatActivity() {
         try {
             val showSystemWallpaper =
                 prefs.backgroundOpacity < 255 && prefs.inkosWallpaperPath.isNullOrBlank()
-            if (showSystemWallpaper) {
+            val targetColor = if (showSystemWallpaper) {
                 window.addFlags(LayoutParams.FLAG_SHOW_WALLPAPER)
-                window.setBackgroundDrawable(
-                    android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
-                )
+                android.graphics.Color.TRANSPARENT
             } else {
                 val rawBg = try {
                     com.github.gezimos.inkos.style.resolveThemeColors(this).second
                 } catch (_: Exception) {
                     prefs.backgroundColor
                 }
-                val opaqueBg = if ((rawBg ushr 24) == 0) rawBg or (0xFF shl 24) else rawBg
-                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(opaqueBg))
+                if ((rawBg ushr 24) == 0) rawBg or (0xFF shl 24) else rawBg
+            }
+            if (lastAppliedWindowBgColor != targetColor) {
+                lastAppliedWindowBgColor = targetColor
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(targetColor))
             }
         } catch (_: Exception) {}
     }
@@ -687,7 +689,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         window.decorView.postDelayed({
-            if (isFinishing || isDestroyed) return@postDelayed
+            if (isFinishing || isDestroyed || !hasWindowFocus()) return@postDelayed
             if (returningFromBackground) {
                 ensureLauncherSurfaceVisible(forceRedraw = true)
             }
@@ -738,13 +740,10 @@ class MainActivity : AppCompatActivity() {
         // --- Update AppCompat night mode for System theme ---
         if (prefs.appTheme == Constants.Theme.System) {
             val resolvedTheme = prefs.getResolvedTheme()
-            val themeMode = when (resolvedTheme) {
-                Constants.Theme.Light -> AppCompatDelegate.MODE_NIGHT_NO
-                Constants.Theme.Dark -> AppCompatDelegate.MODE_NIGHT_YES
-                else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            if (AppCompatDelegate.getDefaultNightMode() != AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM) {
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
             }
-            AppCompatDelegate.setDefaultNightMode(themeMode)
-            
+
             val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)
             val isDarkTheme = resolvedTheme == Constants.Theme.Dark
             windowInsetsController.isAppearanceLightNavigationBars = !isDarkTheme
@@ -820,6 +819,7 @@ class MainActivity : AppCompatActivity() {
 
             // --- Re-apply bar visibility ---
             window.decorView.postDelayed({
+                if (isFinishing || isDestroyed || !hasWindowFocus()) return@postDelayed
                 try {
                     if (prefs.showNavigationBar) {
                         showNavigationBar(this)

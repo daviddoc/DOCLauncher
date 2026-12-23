@@ -66,7 +66,6 @@
         <activity
             android:name="com.github.gezimos.inkos.MainActivity"
             android:configChanges="keyboard|keyboardHidden|mcc|mnc|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
-            android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"
             android:resumeWhilePausing="true"
