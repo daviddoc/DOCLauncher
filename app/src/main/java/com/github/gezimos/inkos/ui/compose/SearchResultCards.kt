@@ -275,7 +275,8 @@ fun ContactSearchRow(
                         iconTintColor = textColor,
                         iconInvertColor = null,
                         iconTintContrast = uiState.iconTintContrast,
-                        iconBgColor = bgColor
+                        iconBgColor = bgColor,
+                        iconPackFallbackMode = uiState.iconPackFallbackMode
                     )
                 }
             }
@@ -323,7 +324,8 @@ fun ContactSearchRow(
                         iconTintColor = textColor,
                         iconInvertColor = null,
                         iconTintContrast = uiState.iconTintContrast,
-                        iconBgColor = bgColor
+                        iconBgColor = bgColor,
+                        iconPackFallbackMode = uiState.iconPackFallbackMode
                     )
                 }
             }

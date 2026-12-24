@@ -268,13 +268,14 @@ object Constants {
 
     /** Fallback rendering for apps missing from the active icon pack (mode 3). */
     object IconPackFallbackMode {
-        const val AUTO = 0          // Pack iconback/iconmask/iconupon if declared, else InkOS Minimal
+        const val AUTO = 0          // Auto-match pack style (Outline for line-art packs, pack mask, or Minimal)
         const val MINIMAL = 1       // Always InkOS Minimal monochrome silhouette
         const val MONOCHROME = 2    // Always InkOS Monochrome matrix-tinted icon
         const val FILLED = 3        // Always InkOS Filled tile
         const val ORIGINAL = 4      // Original unmodified system icon
+        const val OUTLINE = 5       // Line-art outline matching minimalist icon packs
 
-        fun clamp(value: Int): Int = value.coerceIn(AUTO, ORIGINAL)
+        fun clamp(value: Int): Int = value.coerceIn(AUTO, OUTLINE)
     }
 
     /** Events filter: 0=24h, 1=1 week, 2=2 weeks, 3=1 month */

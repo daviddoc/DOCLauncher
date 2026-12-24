@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -16,8 +17,21 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+import kotlin.math.sqrt
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
+
+enum class IconPackVisualStyle {
+    LINE_ART_MONO,
+    FILLED_MONO,
+    COLORFUL
+}
+
+data class IconPackStyleInfo(
+    val style: IconPackVisualStyle,
+    val dominantTintArgb: Int = 0
+)
 
 /**
  * Masking specification parsed from an icon pack's `appfilter.xml`
@@ -96,7 +110,8 @@ object IconPackUtility {
     private class CachedPack(
         val resources: Resources?,
         val index: IconPackIndex,
-        val resIdCache: ConcurrentHashMap<String, Int> = ConcurrentHashMap()
+        val resIdCache: ConcurrentHashMap<String, Int> = ConcurrentHashMap(),
+        @Volatile var styleInfo: IconPackStyleInfo? = null
     )
 
     private val packCache = ConcurrentHashMap<String, CachedPack>()
@@ -113,6 +128,160 @@ object IconPackUtility {
     fun hasIconPackMask(context: Context, iconPackPackage: String): Boolean {
         if (iconPackPackage.isBlank()) return false
         return getOrLoadPack(context, iconPackPackage)?.index?.maskSpec?.hasMask == true
+    }
+
+    /**
+     * Samples a handful of drawables from the icon pack (cached per pack) to classify
+     * whether the pack is a monochrome line-art pack (e.g. Arcticons, Whicons Outline),
+     * a monochrome filled-glyph pack, or a full-color pack.
+     */
+    fun getPackVisualStyle(context: Context, iconPackPackage: String): IconPackStyleInfo {
+        if (iconPackPackage.isBlank()) return IconPackStyleInfo(IconPackVisualStyle.COLORFUL)
+        val pack = getOrLoadPack(context, iconPackPackage)
+            ?: return IconPackStyleInfo(IconPackVisualStyle.COLORFUL)
+        pack.styleInfo?.let { return it }
+
+        val lock = packLocks.computeIfAbsent(iconPackPackage) { Any() }
+        synchronized(lock) {
+            pack.styleInfo?.let { return it }
+            val computed = analyzePackVisualStyle(pack, iconPackPackage)
+            pack.styleInfo = computed
+            return computed
+        }
+    }
+
+    private fun analyzePackVisualStyle(pack: CachedPack, iconPackPackage: String): IconPackStyleInfo {
+        val packResources = pack.resources ?: return IconPackStyleInfo(IconPackVisualStyle.COLORFUL)
+        val candidates = ArrayList<String>(12)
+        val allNames = pack.index.packageFallbacks.values.ifEmpty { pack.index.exactComponents.values }
+        if (allNames.isEmpty()) return IconPackStyleInfo(IconPackVisualStyle.COLORFUL)
+
+        val uniqueList = allNames.distinct()
+        val sampleTarget = 10
+        val stride = (uniqueList.size / sampleTarget).coerceAtLeast(1)
+        var i = 0
+        while (i < uniqueList.size && candidates.size < sampleTarget) {
+            candidates.add(uniqueList[i])
+            i += stride
+        }
+
+        val probeSize = 48
+        val pixels = IntArray(probeSize * probeSize)
+        var validSamples = 0
+        var sumAlphaRatio = 0f
+        var sumEdgeRatio = 0f
+        var sumStdDev = 0f
+        val meanRs = ArrayList<Float>(sampleTarget)
+        val meanGs = ArrayList<Float>(sampleTarget)
+        val meanBs = ArrayList<Float>(sampleTarget)
+
+        val bmp = createBitmap(probeSize, probeSize, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        try {
+            for (name in candidates) {
+                val drawable = loadDrawableCached(pack, iconPackPackage, name, packResources) ?: continue
+                bmp.eraseColor(Color.TRANSPARENT)
+                drawable.setBounds(0, 0, probeSize, probeSize)
+                drawable.draw(canvas)
+                bmp.getPixels(pixels, 0, probeSize, 0, 0, probeSize, probeSize)
+
+                var opaqueCount = 0
+                var boundaryCount = 0
+                var colorCount = 0
+                var rSum = 0.0
+                var gSum = 0.0
+                var bSum = 0.0
+                var rSqSum = 0.0
+                var gSqSum = 0.0
+                var bSqSum = 0.0
+
+                for (y in 0 until probeSize) {
+                    val row = y * probeSize
+                    for (x in 0 until probeSize) {
+                        val p = pixels[row + x]
+                        val a = (p ushr 24) and 0xff
+                        if (a > 48) {
+                            opaqueCount++
+                            val isEdge = x == 0 || y == 0 || x == probeSize - 1 || y == probeSize - 1 ||
+                                ((pixels[row + x - 1] ushr 24) and 0xff) <= 48 ||
+                                ((pixels[row + x + 1] ushr 24) and 0xff) <= 48 ||
+                                ((pixels[row - probeSize + x] ushr 24) and 0xff) <= 48 ||
+                                ((pixels[row + probeSize + x] ushr 24) and 0xff) <= 48
+                            if (isEdge) boundaryCount++
+                        }
+                        if (a > 128) {
+                            val r = ((p shr 16) and 0xff).toDouble()
+                            val g = ((p shr 8) and 0xff).toDouble()
+                            val b = (p and 0xff).toDouble()
+                            rSum += r; gSum += g; bSum += b
+                            rSqSum += r * r; gSqSum += g * g; bSqSum += b * b
+                            colorCount++
+                        }
+                    }
+                }
+
+                if (opaqueCount < 16 || colorCount < 8) continue
+                validSamples++
+                sumAlphaRatio += opaqueCount.toFloat() / (probeSize * probeSize)
+                sumEdgeRatio += boundaryCount.toFloat() / opaqueCount
+
+                val mr = rSum / colorCount
+                val mg = gSum / colorCount
+                val mb = bSum / colorCount
+                meanRs.add(mr.toFloat())
+                meanGs.add(mg.toFloat())
+                meanBs.add(mb.toFloat())
+
+                val varR = (rSqSum / colorCount - mr * mr).coerceAtLeast(0.0)
+                val varG = (gSqSum / colorCount - mg * mg).coerceAtLeast(0.0)
+                val varB = (bSqSum / colorCount - mb * mb).coerceAtLeast(0.0)
+                sumStdDev += sqrt((varR + varG + varB) / 3.0).toFloat()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed analyzing icon pack style for $iconPackPackage", e)
+            return IconPackStyleInfo(IconPackVisualStyle.COLORFUL)
+        } finally {
+            bmp.recycle()
+        }
+
+        if (validSamples < 3) return IconPackStyleInfo(IconPackVisualStyle.COLORFUL)
+
+        val avgAlphaRatio = sumAlphaRatio / validSamples
+        val avgEdgeRatio = sumEdgeRatio / validSamples
+        val avgStdDev = sumStdDev / validSamples
+
+        val packR = meanRs.average().toFloat()
+        val packG = meanGs.average().toFloat()
+        val packB = meanBs.average().toFloat()
+        var maxMeanDrift = 0f
+        for (idx in meanRs.indices) {
+            val dr = abs(meanRs[idx] - packR)
+            val dg = abs(meanGs[idx] - packG)
+            val db = abs(meanBs[idx] - packB)
+            val drift = (dr + dg + db) / 3f
+            if (drift > maxMeanDrift) maxMeanDrift = drift
+        }
+
+        val isUniformMono = avgStdDev < 36f && maxMeanDrift < 42f
+        if (!isUniformMono) {
+            return IconPackStyleInfo(IconPackVisualStyle.COLORFUL)
+        }
+
+        val dominantArgb = Color.argb(
+            255,
+            packR.toInt().coerceIn(0, 255),
+            packG.toInt().coerceIn(0, 255),
+            packB.toInt().coerceIn(0, 255)
+        )
+
+        return when {
+            avgAlphaRatio < 0.42f && avgEdgeRatio > 0.42f ->
+                IconPackStyleInfo(IconPackVisualStyle.LINE_ART_MONO, dominantArgb)
+            avgAlphaRatio < 0.72f ->
+                IconPackStyleInfo(IconPackVisualStyle.FILLED_MONO, dominantArgb)
+            else ->
+                IconPackStyleInfo(IconPackVisualStyle.COLORFUL, 0)
+        }
     }
 
     fun getIconFromPack(

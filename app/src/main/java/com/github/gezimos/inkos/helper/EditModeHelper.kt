@@ -1481,7 +1481,8 @@ object EditModeHelper {
                             context.getString(R.string.icon_pack_fallback_minimal),
                             context.getString(R.string.icon_pack_fallback_monochrome),
                             context.getString(R.string.icon_pack_fallback_filled),
-                            context.getString(R.string.icon_pack_fallback_original)
+                            context.getString(R.string.icon_pack_fallback_original),
+                            context.getString(R.string.icon_pack_fallback_outline)
                         )
                         val selectedFallbackIdx = Constants.IconPackFallbackMode.clamp(uiState.iconPackFallbackMode)
                         SettingRow(
@@ -1792,7 +1793,7 @@ object EditModeHelper {
                             vm.setAppDrawerAlignment(nextIndex)
                             onUpdate()
                         }
-                        ToggleRow("Enable Icons", drawerState.drawerShowIcons) { checked ->
+                        ToggleRow(context.getString(R.string.show_drawer_icons), drawerState.drawerShowIcons) { checked ->
                             vm.setDrawerShowIcons(checked)
                             onUpdate()
                         }

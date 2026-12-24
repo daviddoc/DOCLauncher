@@ -2552,9 +2552,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _homeUiState.value = _homeUiState.value.copy(showIcons = enabled)
         val labels = _homeUiState.value.homeApps.map { it.label }
         appsRepository.updateIconCodes(labels, enabled)
-        if (enabled && !prefs.drawerShowIcons) {
-            setDrawerShowIcons(true)
-        }
     }
 
     fun setIconSourceMode(mode: Int) {

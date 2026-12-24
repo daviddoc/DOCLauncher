@@ -1613,7 +1613,7 @@ class SettingsFragment : Fragment() {
                 fontSize = titleFontSize, description = stringResource(R.string.desc_drawer_alignment),
                 onClick = { viewModel.setAppDrawerAlignment((uiState.appDrawerAlignment + 1) % 3) }
             )
-            SettingsSwitch(text = stringResource(R.string.show_icons), fontSize = titleFontSize,
+            SettingsSwitch(text = stringResource(R.string.show_drawer_icons), fontSize = titleFontSize,
                 description = stringResource(R.string.desc_drawer_icons),
                 defaultState = drawerState.drawerShowIcons, onCheckedChange = { viewModel.setDrawerShowIcons(it) })
             SettingsTitle(text = stringResource(R.string.filtering), fontSize = titleFontSize)
@@ -1794,6 +1794,7 @@ class SettingsFragment : Fragment() {
     private fun LookFeelContent(fontSize: TextUnit) {
         val titleFontSize = if (fontSize.isSpecified) (fontSize.value * 1.5).sp else fontSize
         val uiState by viewModel.homeUiState.collectAsStateWithLifecycle()
+        val drawerState by viewModel.appsDrawerUiState.collectAsStateWithLifecycle()
         val isDarkParam = prefs.getResolvedTheme() == Dark
         val navController = findNavController()
 
@@ -1930,7 +1931,8 @@ class SettingsFragment : Fragment() {
                         }
                     })
                 SettingsTitle(text = stringResource(R.string.icons_buttons), fontSize = titleFontSize)
-                SettingsSwitch(text = stringResource(R.string.show_icons), fontSize = titleFontSize, description = stringResource(R.string.desc_show_icons), defaultState = uiState.showIcons, onCheckedChange = { viewModel.setShowIcons(it) })
+                SettingsSwitch(text = stringResource(R.string.show_home_icons), fontSize = titleFontSize, description = stringResource(R.string.desc_show_home_icons), defaultState = uiState.showIcons, onCheckedChange = { viewModel.setShowIcons(it) })
+                SettingsSwitch(text = stringResource(R.string.show_drawer_icons), fontSize = titleFontSize, description = stringResource(R.string.desc_drawer_icons), defaultState = drawerState.drawerShowIcons, onCheckedChange = { viewModel.setDrawerShowIcons(it) })
                 val currentStyleName = when (uiState.iconSourceMode) {
                     0 -> "Letters"; 2 -> "System"
                     3 -> { val packs = IconPackUtility.getInstalledIconPacks(requireContext()); packs.firstOrNull { it.first == uiState.selectedIconPackPackage }?.second ?: "Icon Pack" }
@@ -1972,7 +1974,8 @@ class SettingsFragment : Fragment() {
                         stringResource(R.string.icon_pack_fallback_minimal),
                         stringResource(R.string.icon_pack_fallback_monochrome),
                         stringResource(R.string.icon_pack_fallback_filled),
-                        stringResource(R.string.icon_pack_fallback_original)
+                        stringResource(R.string.icon_pack_fallback_original),
+                        stringResource(R.string.icon_pack_fallback_outline)
                     )
                     val selectedFallbackIdx = Constants.IconPackFallbackMode.clamp(uiState.iconPackFallbackMode)
                     SettingsSelect(

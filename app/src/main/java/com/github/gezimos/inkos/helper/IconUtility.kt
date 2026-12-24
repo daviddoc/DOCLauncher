@@ -25,6 +25,10 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import com.github.gezimos.inkos.R
 import com.github.gezimos.inkos.data.Constants
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.pow
+import kotlin.math.sqrt
 import org.xmlpull.v1.XmlPullParser
 
 object IconUtility {
@@ -293,6 +297,14 @@ object IconUtility {
         return Color.WHITE
     }
 
+    private fun resolvePackAlignedTint(packStyle: IconPackStyleInfo, effTint: Int, effBg: Int): Int {
+        val packTint = packStyle.dominantTintArgb
+        if (packTint == 0) return effTint
+        val packLum = (0.2126f * Color.red(packTint) + 0.7152f * Color.green(packTint) + 0.0722f * Color.blue(packTint)) / 255f
+        val bgLum = (0.2126f * Color.red(effBg) + 0.7152f * Color.green(effBg) + 0.0722f * Color.blue(effBg)) / 255f
+        return if (abs(packLum - bgLum) >= 0.30f) packTint else effTint
+    }
+
     private fun renderAppPackFallback(
         context: Context,
         packageName: String,
@@ -308,17 +320,43 @@ object IconUtility {
         val effBg = resolveFallbackBg(bgArgb, effTint)
         return when (iconPackFallbackMode) {
             Constants.IconPackFallbackMode.AUTO -> {
-                if (IconPackUtility.hasIconPackMask(context, selectedIconPackPackage)) {
-                    val full = getFullAppIconBitmap(context, packageName, sizePx, activityClass, userHandle)
-                    if (full != null) {
-                        IconPackUtility.applyIconPackMask(context, selectedIconPackPackage, full, sizePx, packageName)
-                            ?.let { return it }
+                val packStyle = IconPackUtility.getPackVisualStyle(context, selectedIconPackPackage)
+                val alignedTint = resolvePackAlignedTint(packStyle, effTint, effBg)
+                when (packStyle.style) {
+                    IconPackVisualStyle.LINE_ART_MONO ->
+                        getOutlineAppIconBitmap(context, packageName, sizePx, alignedTint, activityClass, userHandle, iconShapeId)
+                            ?: getMinimalAppIconBitmap(context, packageName, sizePx, alignedTint, activityClass, userHandle, iconShapeId)
+                            ?: getFullAppIconBitmap(context, packageName, sizePx, activityClass, userHandle)
+                    IconPackVisualStyle.FILLED_MONO -> {
+                        if (IconPackUtility.hasIconPackMask(context, selectedIconPackPackage)) {
+                            val full = getFullAppIconBitmap(context, packageName, sizePx, activityClass, userHandle)
+                            if (full != null) {
+                                IconPackUtility.applyIconPackMask(context, selectedIconPackPackage, full, sizePx, packageName)
+                                    ?.let { return it }
+                            }
+                        }
+                        getMinimalAppIconBitmap(context, packageName, sizePx, alignedTint, activityClass, userHandle, iconShapeId)
+                            ?: getMonochromeAppIconBitmap(context, packageName, sizePx, alignedTint, activityClass, userHandle)
+                            ?: getFullAppIconBitmap(context, packageName, sizePx, activityClass, userHandle)
+                    }
+                    IconPackVisualStyle.COLORFUL -> {
+                        if (IconPackUtility.hasIconPackMask(context, selectedIconPackPackage)) {
+                            val full = getFullAppIconBitmap(context, packageName, sizePx, activityClass, userHandle)
+                            if (full != null) {
+                                IconPackUtility.applyIconPackMask(context, selectedIconPackPackage, full, sizePx, packageName)
+                                    ?.let { return it }
+                            }
+                        }
+                        getMinimalAppIconBitmap(context, packageName, sizePx, effTint, activityClass, userHandle, iconShapeId)
+                            ?: getMonochromeAppIconBitmap(context, packageName, sizePx, effTint, activityClass, userHandle)
+                            ?: getFullAppIconBitmap(context, packageName, sizePx, activityClass, userHandle)
                     }
                 }
-                getMinimalAppIconBitmap(context, packageName, sizePx, effTint, activityClass, userHandle, iconShapeId)
-                    ?: getMonochromeAppIconBitmap(context, packageName, sizePx, effTint, activityClass, userHandle)
-                    ?: getFullAppIconBitmap(context, packageName, sizePx, activityClass, userHandle)
             }
+            Constants.IconPackFallbackMode.OUTLINE ->
+                getOutlineAppIconBitmap(context, packageName, sizePx, effTint, activityClass, userHandle, iconShapeId)
+                    ?: getMinimalAppIconBitmap(context, packageName, sizePx, effTint, activityClass, userHandle, iconShapeId)
+                    ?: getFullAppIconBitmap(context, packageName, sizePx, activityClass, userHandle)
             Constants.IconPackFallbackMode.MINIMAL ->
                 getMinimalAppIconBitmap(context, packageName, sizePx, effTint, activityClass, userHandle, iconShapeId)
                     ?: getFullAppIconBitmap(context, packageName, sizePx, activityClass, userHandle)
@@ -351,13 +389,22 @@ object IconUtility {
             ?: getFullAppIconBitmap(context, packageName, sizePx, activityClass, userHandle)
         return when (iconPackFallbackMode) {
             Constants.IconPackFallbackMode.AUTO -> {
+                val packStyle = IconPackUtility.getPackVisualStyle(context, selectedIconPackPackage)
+                val alignedTint = resolvePackAlignedTint(packStyle, effTint, effBg)
+                if (packStyle.style == IconPackVisualStyle.LINE_ART_MONO) {
+                    return rawShortcut?.let { renderOutlineFromBitmap(it, sizePx, alignedTint) }
+                        ?: getOutlineAppIconBitmap(context, packageName, sizePx, alignedTint, activityClass, userHandle, iconShapeId)
+                }
                 if (rawShortcut != null && IconPackUtility.hasIconPackMask(context, selectedIconPackPackage)) {
                     IconPackUtility.applyIconPackMask(context, selectedIconPackPackage, rawShortcut, sizePx, "$packageName:$shortcutId")
                         ?.let { return it }
                 }
-                rawShortcut?.let { bakeMatrixTint(it, effTint, sizePx) }
-                    ?: getMinimalAppIconBitmap(context, packageName, sizePx, effTint, activityClass, userHandle, iconShapeId)
+                rawShortcut?.let { bakeMatrixTint(it, alignedTint, sizePx) }
+                    ?: getMinimalAppIconBitmap(context, packageName, sizePx, alignedTint, activityClass, userHandle, iconShapeId)
             }
+            Constants.IconPackFallbackMode.OUTLINE ->
+                rawShortcut?.let { renderOutlineFromBitmap(it, sizePx, effTint) }
+                    ?: getOutlineAppIconBitmap(context, packageName, sizePx, effTint, activityClass, userHandle, iconShapeId)
             Constants.IconPackFallbackMode.MINIMAL ->
                 getMinimalAppIconBitmap(context, packageName, sizePx, effTint, activityClass, userHandle, iconShapeId)
                     ?: rawShortcut?.let { bakeMatrixTint(it, effTint, sizePx) }
@@ -384,6 +431,15 @@ object IconUtility {
         val res = getSyntheticDrawableRes(packageName)
         return when (iconPackFallbackMode) {
             Constants.IconPackFallbackMode.AUTO -> {
+                val packStyle = IconPackUtility.getPackVisualStyle(context, selectedIconPackPackage)
+                val alignedTint = resolvePackAlignedTint(packStyle, effTint, effBg)
+                if (packStyle.style == IconPackVisualStyle.LINE_ART_MONO) {
+                    return if (res != null) {
+                        ContextCompat.getDrawable(context, res)?.let { renderOutlineFromDrawable(it, sizePx, alignedTint) }
+                    } else {
+                        getOutlineAppIconBitmap(context, context.packageName, sizePx, alignedTint, iconShapeId = iconShapeId)
+                    }
+                }
                 if (IconPackUtility.hasIconPackMask(context, selectedIconPackPackage)) {
                     val raw = getSyntheticIconBitmap(context, packageName, sizePx)
                     if (raw != null) {
@@ -392,9 +448,16 @@ object IconUtility {
                     }
                 }
                 if (res != null) {
-                    ContextCompat.getDrawable(context, res)?.let { renderMinimalSilhouette(it, sizePx, effTint) }
+                    ContextCompat.getDrawable(context, res)?.let { renderMinimalSilhouette(it, sizePx, alignedTint) }
                 } else {
-                    getMinimalAppIconBitmap(context, context.packageName, sizePx, effTint)
+                    getMinimalAppIconBitmap(context, context.packageName, sizePx, alignedTint)
+                }
+            }
+            Constants.IconPackFallbackMode.OUTLINE -> {
+                if (res != null) {
+                    ContextCompat.getDrawable(context, res)?.let { renderOutlineFromDrawable(it, sizePx, effTint) }
+                } else {
+                    getOutlineAppIconBitmap(context, context.packageName, sizePx, effTint, iconShapeId = iconShapeId)
                 }
             }
             Constants.IconPackFallbackMode.MINIMAL -> {
@@ -703,7 +766,7 @@ object IconUtility {
         if (packageName.isBlank() || sizePx <= 0) return null
         val sourceIcon = resolveSourceIconDrawable(context, packageName, activityClass, userHandle) ?: return null
         val size = sizePx.coerceAtLeast(1)
-        val rawSize = size * 2
+        val rawSize = (size * 2).coerceIn(96, 256)
 
         val adaptiveSource: AdaptiveIconDrawable? = when {
             sourceIcon is AdaptiveIconDrawable -> sourceIcon
@@ -729,36 +792,58 @@ object IconUtility {
                 mut.setBounds(0, 0, rawSize, rawSize)
                 mut.draw(Canvas(raw))
 
-                if (isEffectivelyMonochrome(raw)) {
-                    val sil = renderMinimalSilhouetteFromBitmap(raw, sizePx, tintArgb)
+                val rawCov = alphaCoverage(raw)
+                if (rawCov > 0.008f) {
+                    val cleaned = stripBackgroundPlateIfPresent(raw)
+                    val plateStripped = cleaned !== raw
+                    val cleanCov = alphaCoverage(cleaned)
+                    if (plateStripped || (isEffectivelyMonochrome(cleaned) && cleanCov < 0.72f)) {
+                        val sil = renderMinimalSilhouetteFromBitmap(cleaned, sizePx, tintArgb)
+                        cleaned.recycle()
+                        return finalizeType1or2(sil, sizePx, tintArgb, bgArgb, iconShapeId, filled)
+                    }
+                    // Foreground already has a transparent margin around the logo (don't discard it!)
+                    if (cleanCov in 0.01f..0.68f) {
+                        val sil = renderMinimalSilhouetteFromBitmap(cleaned, sizePx, tintArgb)
+                        cleaned.recycle()
+                        return finalizeType1or2(sil, sizePx, tintArgb, bgArgb, iconShapeId, filled)
+                    }
+                    // Type 2: bg absent → matrix-tint of fg-only
+                    if (!isBackgroundPresent(adaptiveSource)) {
+                        val tinted = bakeMatrixTint(cleaned, tintArgb, rawSize)
+                        if (tinted !== cleaned) cleaned.recycle()
+                        return finalizeType1or2(normalizeBitmap(tinted, size), sizePx, tintArgb, bgArgb, iconShapeId, filled)
+                    }
+                    cleaned.recycle()
+                } else {
                     raw.recycle()
+                }
+                // Type 3: bg+fg composite → strip uniform plate if present, else polarity-aware luminance silhouette.
+                val composite = renderAdaptiveIcon(adaptiveSource, rawSize)
+                val stripped = stripBackgroundPlateIfPresent(composite)
+                if (stripped !== composite) {
+                    val sil = renderMinimalSilhouetteFromBitmap(stripped, sizePx, tintArgb)
+                    stripped.recycle()
                     return finalizeType1or2(sil, sizePx, tintArgb, bgArgb, iconShapeId, filled)
                 }
-                // Type 2: bg absent → matrix-tint of fg-only
-                if (!isBackgroundPresent(adaptiveSource)) {
-                    val tinted = bakeMatrixTint(raw, tintArgb, rawSize)
-                    if (tinted !== raw) raw.recycle()
-                    return finalizeType1or2(normalizeBitmap(tinted, size), sizePx, tintArgb, bgArgb, iconShapeId, filled)
-                }
-                // Type 3: bg+fg composite → luminance silhouette + clip (Filled also pads to glyph size first).
-                // System-wrapped legacy icons land here too (solid bg + fg of original raster), so force-shape the glyph.
-                raw.recycle()
-                val composite = renderAdaptiveIcon(adaptiveSource, rawSize)
-                return renderType3LuminanceSilhouette(composite, sizePx, tintArgb, bgArgb, iconShapeId, filled, clipGlyphToShape = true)
+                return renderType3LuminanceSilhouette(stripped, sizePx, tintArgb, bgArgb, iconShapeId, filled, clipGlyphToShape = false)
             }
         }
-        // Non-adaptive: legacy mono → silhouette; else Type 3 (Filled also pads).
+        // Non-adaptive: strip uniform background plate first so legacy square icons become clean glyphs.
         val srcBitmap = createBitmap(rawSize, rawSize, Bitmap.Config.ARGB_8888)
         val mut = sourceIcon.mutate()
         mut.setTintList(null)
         mut.setBounds(0, 0, rawSize, rawSize)
         mut.draw(Canvas(srcBitmap))
-        if (isEffectivelyMonochrome(srcBitmap)) {
-            val sil = renderMinimalSilhouetteFromBitmap(srcBitmap, sizePx, tintArgb)
-            srcBitmap.recycle()
+        val cleaned = stripBackgroundPlateIfPresent(srcBitmap)
+        val plateStripped = cleaned !== srcBitmap
+        val cleanCov = alphaCoverage(cleaned)
+        if (plateStripped || (isEffectivelyMonochrome(cleaned) && cleanCov < 0.72f)) {
+            val sil = renderMinimalSilhouetteFromBitmap(cleaned, sizePx, tintArgb)
+            cleaned.recycle()
             return finalizeType1or2(sil, sizePx, tintArgb, bgArgb, iconShapeId, filled)
         }
-        return renderType3LuminanceSilhouette(srcBitmap, sizePx, tintArgb, bgArgb, iconShapeId, filled, clipGlyphToShape = true)
+        return renderType3LuminanceSilhouette(cleaned, sizePx, tintArgb, bgArgb, iconShapeId, filled, clipGlyphToShape = false)
     }
 
     private fun finalizeType1or2(silhouette: Bitmap, sizePx: Int, tintArgb: Int, bgArgb: Int, iconShapeId: Int, filled: Boolean): Bitmap =
@@ -775,11 +860,539 @@ object IconUtility {
         } else {
             val sil = renderLuminanceSilhouette(src, size, tintArgb)
             src.recycle()
-            clipBitmapToIconShape(sil, iconShapeId)
+            if (clipGlyphToShape) clipBitmapToIconShape(sil, iconShapeId) else sil
         }
     }
 
     private const val FILLED_GLYPH_SCALE = 0.55f
+    private const val OUTLINE_GRID_SIZE = 96
+
+    /**
+     * Renders an unthemed app icon as a crisp, anti-aliased line-art outline on a transparent
+     * canvas so it blends seamlessly with minimalist line-art icon packs (e.g. Arcticons).
+     */
+    fun getOutlineAppIconBitmap(
+        context: Context,
+        packageName: String,
+        sizePx: Int,
+        tintArgb: Int,
+        activityClass: String = "",
+        userHandle: UserHandle? = null,
+        iconShapeId: Int = -1
+    ): Bitmap? {
+        if (packageName.isBlank() || sizePx <= 0) return null
+        val fg = extractCleanForegroundBitmap(context, packageName, OUTLINE_GRID_SIZE, activityClass, userHandle)
+            ?: return null
+        return renderOutlineCore(fg, sizePx, tintArgb)
+    }
+
+    private fun renderOutlineFromDrawable(drawable: Drawable, sizePx: Int, tintArgb: Int): Bitmap {
+        val raw = createBitmap(OUTLINE_GRID_SIZE, OUTLINE_GRID_SIZE, Bitmap.Config.ARGB_8888)
+        val mut = drawable.mutate()
+        mut.setTintList(null)
+        mut.setBounds(0, 0, OUTLINE_GRID_SIZE, OUTLINE_GRID_SIZE)
+        mut.draw(Canvas(raw))
+        val cleaned = stripBackgroundPlateIfPresent(raw)
+        val normalized = normalizeBitmap(cleaned, OUTLINE_GRID_SIZE, padding = 0.08f)
+        return renderOutlineCore(normalized, sizePx, tintArgb)
+    }
+
+    private fun renderOutlineFromBitmap(srcBitmap: Bitmap, sizePx: Int, tintArgb: Int): Bitmap {
+        val copy = createBitmap(OUTLINE_GRID_SIZE, OUTLINE_GRID_SIZE, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        Canvas(copy).drawBitmap(
+            srcBitmap,
+            android.graphics.Rect(0, 0, srcBitmap.width, srcBitmap.height),
+            android.graphics.Rect(0, 0, OUTLINE_GRID_SIZE, OUTLINE_GRID_SIZE),
+            paint
+        )
+        val cleaned = stripBackgroundPlateIfPresent(copy)
+        val normalized = normalizeBitmap(cleaned, OUTLINE_GRID_SIZE, padding = 0.08f)
+        return renderOutlineCore(normalized, sizePx, tintArgb)
+    }
+
+    private fun extractCleanForegroundBitmap(
+        context: Context,
+        packageName: String,
+        gridSize: Int,
+        activityClass: String,
+        userHandle: UserHandle?
+    ): Bitmap? {
+        val sourceIcon = resolveSourceIconDrawable(context, packageName, activityClass, userHandle) ?: return null
+        val adaptiveSource: AdaptiveIconDrawable? = when {
+            sourceIcon is AdaptiveIconDrawable -> sourceIcon
+            else -> try {
+                context.packageManager.getApplicationIcon(packageName) as? AdaptiveIconDrawable
+            } catch (_: Exception) { null }
+        }
+
+        if (adaptiveSource != null) {
+            val mono: Drawable? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                adaptiveSource.monochrome
+            } else {
+                extractMonochromeFromManifest(context, packageName, activityClass)
+            }
+            if (mono != null) {
+                val raw = createBitmap(gridSize, gridSize, Bitmap.Config.ARGB_8888)
+                val mut = mono.mutate()
+                mut.setTintList(null)
+                mut.setBounds(0, 0, gridSize, gridSize)
+                mut.draw(Canvas(raw))
+                val cleaned = stripBackgroundPlateIfPresent(raw)
+                return normalizeBitmap(cleaned, gridSize, padding = 0.08f)
+            }
+            adaptiveSource.foreground?.let { fg ->
+                val raw = createBitmap(gridSize, gridSize, Bitmap.Config.ARGB_8888)
+                val mut = fg.mutate()
+                mut.setTintList(null)
+                mut.setBounds(0, 0, gridSize, gridSize)
+                mut.draw(Canvas(raw))
+                if (alphaCoverage(raw) > 0.008f) {
+                    val cleaned = stripBackgroundPlateIfPresent(raw)
+                    return normalizeBitmap(cleaned, gridSize, padding = 0.08f)
+                }
+                raw.recycle()
+            }
+            val composite = renderAdaptiveIcon(adaptiveSource, gridSize)
+            val cleaned = stripBackgroundPlateIfPresent(composite)
+            return normalizeBitmap(cleaned, gridSize, padding = 0.08f)
+        }
+
+        val raw = createBitmap(gridSize, gridSize, Bitmap.Config.ARGB_8888)
+        val mut = sourceIcon.mutate()
+        mut.setTintList(null)
+        mut.setBounds(0, 0, gridSize, gridSize)
+        mut.draw(Canvas(raw))
+        val cleaned = stripBackgroundPlateIfPresent(raw)
+        return normalizeBitmap(cleaned, gridSize, padding = 0.08f)
+    }
+
+    /**
+     * Detects and removes a uniform solid/subtle-gradient background plate (e.g. a white or
+     * colored rounded square behind a logo) via border-seeded BFS flood fill, returning a
+     * bitmap with only the inner foreground symbol on a transparent canvas.
+     * Recycles [src] when returning a new bitmap; returns [src] unchanged if no plate is found.
+     */
+    private fun stripBackgroundPlateIfPresent(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w < 8 || h < 8) return src
+
+        val n = w * h
+        val pixels = IntArray(n)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+        var opaqueCount = 0
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                if (((pixels[row + x] ushr 24) and 0xff) > 32) {
+                    opaqueCount++
+                    if (x < minX) minX = x
+                    if (y < minY) minY = y
+                    if (x > maxX) maxX = x
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (opaqueCount == 0 || maxX <= minX || maxY <= minY) return src
+
+        val bboxArea = (maxX - minX + 1) * (maxY - minY + 1)
+        val bboxFill = opaqueCount.toFloat() / bboxArea.toFloat()
+        // Irregular freeform shapes (logos already on transparent canvas) have lower bbox fill
+        if (bboxFill < 0.60f) return src
+
+        // Sample outer shell of the opaque region
+        val shellIndices = IntArray(n)
+        var shellCount = 0
+        val bucketCounts = HashMap<Int, Int>(32)
+        var bestBucket = 0
+        var bestBucketCount = 0
+
+        for (y in minY..maxY) {
+            val row = y * w
+            for (x in minX..maxX) {
+                val idx = row + x
+                val p = pixels[idx]
+                val a = (p ushr 24) and 0xff
+                if (a <= 140) continue
+                val onBoxBorder = x <= minX + 1 || x >= maxX - 1 || y <= minY + 1 || y >= maxY - 1
+                val touchesTransparent = x == 0 || y == 0 || x == w - 1 || y == h - 1 ||
+                    ((pixels[idx - 1] ushr 24) and 0xff) <= 32 ||
+                    ((pixels[idx + 1] ushr 24) and 0xff) <= 32 ||
+                    ((pixels[idx - w] ushr 24) and 0xff) <= 32 ||
+                    ((pixels[idx + w] ushr 24) and 0xff) <= 32
+                if (onBoxBorder || touchesTransparent) {
+                    shellIndices[shellCount++] = idx
+                    val r = (p shr 16) and 0xff
+                    val g = (p shr 8) and 0xff
+                    val b = p and 0xff
+                    val bucket = ((r shr 3) shl 10) or ((g shr 3) shl 5) or (b shr 3)
+                    val c = (bucketCounts[bucket] ?: 0) + 1
+                    bucketCounts[bucket] = c
+                    if (c > bestBucketCount) {
+                        bestBucketCount = c
+                        bestBucket = bucket
+                    }
+                }
+            }
+        }
+        if (shellCount < 12) return src
+
+        val modeR = ((bestBucket shr 10) and 0x1f) shl 3
+        val modeG = ((bestBucket shr 5) and 0x1f) shl 3
+        val modeB = (bestBucket and 0x1f) shl 3
+
+        var sumR = 0L
+        var sumG = 0L
+        var sumB = 0L
+        var matchShell = 0
+        for (i in 0 until shellCount) {
+            val p = pixels[shellIndices[i]]
+            val r = (p shr 16) and 0xff
+            val g = (p shr 8) and 0xff
+            val b = p and 0xff
+            val dr = r - modeR
+            val dg = g - modeG
+            val db = b - modeB
+            if (dr * dr + dg * dg + db * db <= 42 * 42) {
+                sumR += r; sumG += g; sumB += b
+                matchShell++
+            }
+        }
+        if (matchShell.toFloat() / shellCount.toFloat() < 0.48f) return src
+
+        val bgR = (sumR / matchShell).toInt()
+        val bgG = (sumG / matchShell).toInt()
+        val bgB = (sumB / matchShell).toInt()
+        val bgLum = (0.2126f * bgR + 0.7152f * bgG + 0.0722f * bgB) / 255f
+
+        // Verify there is a meaningful contrasting symbol inside the plate
+        var contrastCount = 0
+        for (i in 0 until n) {
+            val p = pixels[i]
+            if (((p ushr 24) and 0xff) <= 64) continue
+            val r = (p shr 16) and 0xff
+            val g = (p shr 8) and 0xff
+            val b = p and 0xff
+            val dr = r - bgR
+            val dg = g - bgG
+            val db = b - bgB
+            val lum = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+            if (dr * dr + dg * dg + db * db > 50 * 50 || abs(lum - bgLum) > 0.16f) {
+                contrastCount++
+            }
+        }
+        val contrastRatio = contrastCount.toFloat() / opaqueCount.toFloat()
+        if (contrastRatio < 0.012f || contrastRatio > 0.86f) return src
+
+        // Border-seeded BFS flood fill removing background plate pixels
+        val isBg = BooleanArray(n)
+        val queue = IntArray(n)
+        var head = 0
+        var tail = 0
+
+        fun tryEnqueue(idx: Int) {
+            if (!isBg[idx]) {
+                isBg[idx] = true
+                queue[tail++] = idx
+            }
+        }
+
+        // Seed from bitmap perimeter + transparent pixels + shell pixels matching plate color
+        for (i in 0 until n) {
+            val p = pixels[i]
+            if (((p ushr 24) and 0xff) <= 32) {
+                tryEnqueue(i)
+            }
+        }
+        for (i in 0 until shellCount) {
+            val idx = shellIndices[i]
+            val p = pixels[idx]
+            val r = (p shr 16) and 0xff
+            val g = (p shr 8) and 0xff
+            val b = p and 0xff
+            val dr = r - bgR
+            val dg = g - bgG
+            val db = b - bgB
+            if (dr * dr + dg * dg + db * db <= 52 * 52) {
+                tryEnqueue(idx)
+            }
+        }
+
+        val strictDistSq = 46 * 46
+        val gradDistSq = 72 * 72
+        val stepDistSq = 20 * 20
+
+        while (head < tail) {
+            val curr = queue[head++]
+            val cx = curr % w
+            val cy = curr / w
+            val cp = pixels[curr]
+            val cOpaque = ((cp ushr 24) and 0xff) > 32
+            val cr = (cp shr 16) and 0xff
+            val cg = (cp shr 8) and 0xff
+            val cb = cp and 0xff
+
+            fun visitNeighbor(nIdx: Int) {
+                if (isBg[nIdx]) return
+                val np = pixels[nIdx]
+                val na = (np ushr 24) and 0xff
+                if (na <= 32) {
+                    tryEnqueue(nIdx)
+                    return
+                }
+                val nr = (np shr 16) and 0xff
+                val ng = (np shr 8) and 0xff
+                val nb = np and 0xff
+                val drBg = nr - bgR
+                val dgBg = ng - bgG
+                val dbBg = nb - bgB
+                val dBgSq = drBg * drBg + dgBg * dgBg + dbBg * dbBg
+                if (dBgSq <= strictDistSq) {
+                    tryEnqueue(nIdx)
+                } else if (cOpaque && dBgSq <= gradDistSq) {
+                    val drStep = nr - cr
+                    val dgStep = ng - cg
+                    val dbStep = nb - cb
+                    if (drStep * drStep + dgStep * dgStep + dbStep * dbStep <= stepDistSq) {
+                        tryEnqueue(nIdx)
+                    }
+                }
+            }
+
+            if (cx > 0) visitNeighbor(curr - 1)
+            if (cx < w - 1) visitNeighbor(curr + 1)
+            if (cy > 0) visitNeighbor(curr - w)
+            if (cy < h - 1) visitNeighbor(curr + w)
+        }
+
+        var remainingOpaque = 0
+        for (i in 0 until n) {
+            if (!isBg[i] && ((pixels[i] ushr 24) and 0xff) > 48) remainingOpaque++
+        }
+        if (remainingOpaque < (n * 0.005f).toInt().coerceAtLeast(8)) return src
+        // Ensure we actually stripped a significant background plate
+        val strippedFraction = (opaqueCount - remainingOpaque).toFloat() / opaqueCount.toFloat()
+        if (strippedFraction < 0.12f) return src
+
+        val outPixels = IntArray(n)
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                val idx = row + x
+                if (isBg[idx]) {
+                    outPixels[idx] = 0
+                } else {
+                    val p = pixels[idx]
+                    val a = (p ushr 24) and 0xff
+                    val touchesBg = (x > 0 && isBg[idx - 1]) || (x < w - 1 && isBg[idx + 1]) ||
+                        (y > 0 && isBg[idx - w]) || (y < h - 1 && isBg[idx + w])
+                    if (touchesBg && a > 0) {
+                        val r = (p shr 16) and 0xff
+                        val g = (p shr 8) and 0xff
+                        val b = p and 0xff
+                        val dist = sqrt(((r - bgR) * (r - bgR) + (g - bgG) * (g - bgG) + (b - bgB) * (b - bgB)).toFloat())
+                        val feather = ((dist - 36f) / 38f).coerceIn(0f, 1f)
+                        val newA = (a * feather).toInt().coerceIn(0, 255)
+                        outPixels[idx] = (newA shl 24) or (p and 0x00ffffff)
+                    } else {
+                        outPixels[idx] = p
+                    }
+                }
+            }
+        }
+
+        val out = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(outPixels, 0, w, 0, 0, w, h)
+        src.recycle()
+        return out
+    }
+
+    /**
+     * Converts a normalized [OUTLINE_GRID_SIZE]×[OUTLINE_GRID_SIZE] foreground bitmap into a
+     * crisp, anti-aliased thin line-art outline matching minimalist line icon packs.
+     * Consumes (recycles) [fg].
+     */
+    private fun renderOutlineCore(fg: Bitmap, sizePx: Int, tintArgb: Int): Bitmap {
+        val targetSize = sizePx.coerceAtLeast(1)
+        val w = fg.width
+        val h = fg.height
+        val n = w * h
+        val pixels = IntArray(n)
+        fg.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        var opaqueCount = 0
+        var boundaryCount = 0
+        var minLum = 1f
+        var maxLum = 0f
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                val p = pixels[row + x]
+                val a = (p ushr 24) and 0xff
+                if (a > 48) {
+                    opaqueCount++
+                    val isEdge = x == 0 || y == 0 || x == w - 1 || y == h - 1 ||
+                        ((pixels[row + x - 1] ushr 24) and 0xff) <= 48 ||
+                        ((pixels[row + x + 1] ushr 24) and 0xff) <= 48 ||
+                        ((pixels[row - w + x] ushr 24) and 0xff) <= 48 ||
+                        ((pixels[row + w + x] ushr 24) and 0xff) <= 48
+                    if (isEdge) boundaryCount++
+                    if (a > 128) {
+                        val r = (p shr 16) and 0xff
+                        val g = (p shr 8) and 0xff
+                        val b = p and 0xff
+                        val lum = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+                        if (lum < minLum) minLum = lum
+                        if (lum > maxLum) maxLum = lum
+                    }
+                }
+            }
+        }
+
+        val tintRGB = tintArgb and 0x00ffffff
+        val opaqueRatio = opaqueCount.toFloat() / n.toFloat()
+        val edgeToFill = if (opaqueCount > 0) boundaryCount.toFloat() / opaqueCount.toFloat() else 0f
+
+        // If the extracted foreground is ALREADY thin line-art (e.g. "+ |" or thin vector glyph),
+        // tint it directly instead of double-outlining thin strokes!
+        if (opaqueCount > 0 && edgeToFill >= 0.50f && opaqueRatio <= 0.28f) {
+            val outPixels = IntArray(n)
+            for (i in 0 until n) {
+                val a = (pixels[i] ushr 24) and 0xff
+                if (a > 8) {
+                    val boosted = ((a / 255f).pow(0.75f) * 255f).toInt().coerceIn(0, 255)
+                    outPixels[i] = (boosted shl 24) or tintRGB
+                }
+            }
+            fg.recycle()
+            return finishOutlineBitmap(outPixels, w, h, targetSize)
+        }
+
+        // If the icon remained a dense full-bleed square (e.g., a complex photo/gradient with no plate),
+        // round its corners slightly inside the padded grid so its outer outline forms a clean rounded frame.
+        if (opaqueRatio > 0.72f) {
+            val rounded = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(rounded)
+            val inset = w * 0.08f
+            val rect = android.graphics.RectF(inset, inset, w - inset, h - inset)
+            val radius = (w - inset * 2f) * 0.18f
+            val path = android.graphics.Path().apply {
+                addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
+            }
+            canvas.clipPath(path)
+            canvas.drawBitmap(fg, 0f, 0f, null)
+            rounded.getPixels(pixels, 0, w, 0, 0, w, h)
+            rounded.recycle()
+        }
+        fg.recycle()
+
+        val alphaField = FloatArray(n)
+        val lumField = FloatArray(n)
+        for (i in 0 until n) {
+            val p = pixels[i]
+            val a = ((p ushr 24) and 0xff) / 255f
+            alphaField[i] = a
+            val r = (p shr 16) and 0xff
+            val g = (p shr 8) and 0xff
+            val b = p and 0xff
+            lumField[i] = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+        }
+
+        // 3×3 Gaussian smooth to remove jagged raster aliasing before edge extraction
+        val alphaSmooth = FloatArray(n)
+        val lumSmooth = FloatArray(n)
+        for (y in 1 until h - 1) {
+            val row = y * w
+            val rowUp = row - w
+            val rowDn = row + w
+            for (x in 1 until w - 1) {
+                val i = row + x
+                alphaSmooth[i] = (
+                    alphaField[rowUp + x - 1] + 2f * alphaField[rowUp + x] + alphaField[rowUp + x + 1] +
+                    2f * alphaField[i - 1] + 4f * alphaField[i] + 2f * alphaField[i + 1] +
+                    alphaField[rowDn + x - 1] + 2f * alphaField[rowDn + x] + alphaField[rowDn + x + 1]
+                ) / 16f
+                lumSmooth[i] = (
+                    lumField[rowUp + x - 1] + 2f * lumField[rowUp + x] + lumField[rowUp + x + 1] +
+                    2f * lumField[i - 1] + 4f * lumField[i] + 2f * lumField[i + 1] +
+                    lumField[rowDn + x - 1] + 2f * lumField[rowDn + x] + lumField[rowDn + x + 1]
+                ) / 16f
+            }
+        }
+
+        val hasInternalDetail = (maxLum - minLum) > 0.24f
+        val outPixels = IntArray(n)
+
+        for (y in 1 until h - 1) {
+            val row = y * w
+            val rowUp = row - w
+            val rowDn = row + w
+            for (x in 1 until w - 1) {
+                val i = row + x
+                val aTL = alphaSmooth[rowUp + x - 1]
+                val aTC = alphaSmooth[rowUp + x]
+                val aTR = alphaSmooth[rowUp + x + 1]
+                val aML = alphaSmooth[i - 1]
+                val aMR = alphaSmooth[i + 1]
+                val aBL = alphaSmooth[rowDn + x - 1]
+                val aBC = alphaSmooth[rowDn + x]
+                val aBR = alphaSmooth[rowDn + x + 1]
+
+                val gxA = (-aTL + aTR) + 2f * (-aML + aMR) + (-aBL + aBR)
+                val gyA = (-aTL - 2f * aTC - aTR) + (aBL + 2f * aBC + aBR)
+                val gradA = hypot(gxA, gyA) * 0.28f
+
+                var gradL = 0f
+                if (hasInternalDetail &&
+                    aTL > 0.65f && aTC > 0.65f && aTR > 0.65f &&
+                    aML > 0.65f && alphaSmooth[i] > 0.65f && aMR > 0.65f &&
+                    aBL > 0.65f && aBC > 0.65f && aBR > 0.65f
+                ) {
+                    val lTL = lumSmooth[rowUp + x - 1]
+                    val lTC = lumSmooth[rowUp + x]
+                    val lTR = lumSmooth[rowUp + x + 1]
+                    val lML = lumSmooth[i - 1]
+                    val lMR = lumSmooth[i + 1]
+                    val lBL = lumSmooth[rowDn + x - 1]
+                    val lBC = lumSmooth[rowDn + x]
+                    val lBR = lumSmooth[rowDn + x + 1]
+                    val gxL = (-lTL + lTR) + 2f * (-lML + lMR) + (-lBL + lBR)
+                    val gyL = (-lTL - 2f * lTC - lTR) + (lBL + 2f * lBC + lBR)
+                    gradL = hypot(gxL, gyL) * 0.26f
+                }
+
+                val edge = maxOf(gradA * 1.15f, gradL * 0.85f)
+                val t = ((edge - 0.14f) / 0.30f).coerceIn(0f, 1f)
+                val smooth = t * t * (3f - 2f * t)
+                val outA = (smooth * 255f).toInt().coerceIn(0, 255)
+                outPixels[i] = if (outA > 0) (outA shl 24) or tintRGB else 0
+            }
+        }
+
+        return finishOutlineBitmap(outPixels, w, h, targetSize)
+    }
+
+    private fun finishOutlineBitmap(outPixels: IntArray, w: Int, h: Int, targetSize: Int): Bitmap {
+        val gridBmp = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        gridBmp.setPixels(outPixels, 0, w, 0, 0, w, h)
+        if (w == targetSize && h == targetSize) return gridBmp
+        val scaled = createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        Canvas(scaled).drawBitmap(
+            gridBmp,
+            android.graphics.Rect(0, 0, w, h),
+            android.graphics.Rect(0, 0, targetSize, targetSize),
+            paint
+        )
+        gridBmp.recycle()
+        return scaled
+    }
 
     private fun invertToFilledTile(silhouette: Bitmap, sizePx: Int, tintArgb: Int, bgArgb: Int, iconShapeId: Int): Bitmap {
         val size = sizePx.coerceAtLeast(1)
@@ -818,7 +1431,7 @@ object IconUtility {
 
     private const val BG_PRESENT_COVERAGE_THRESHOLD = 0.05f
 
-    private const val LUM_CUTOUT_PERCENTILE = 0.70f
+    private const val LUM_CUTOUT_PERCENTILE = 0.55f
 
     private fun alphaCoverage(bmp: Bitmap): Float {
         val w = bmp.width
@@ -844,7 +1457,6 @@ object IconUtility {
 
     private fun renderLuminanceSilhouette(srcBitmap: Bitmap, sizePx: Int, tintArgb: Int): Bitmap {
         val size = sizePx.coerceAtLeast(1)
-        // Downscale source to target size first so we work on fewer pixels.
         val scaled = if (srcBitmap.width != size || srcBitmap.height != size) {
             srcBitmap.scale(size, size, true)
         } else srcBitmap
@@ -852,20 +1464,34 @@ object IconUtility {
         val pixels = IntArray(size * size)
         scaled.getPixels(pixels, 0, size, 0, 0, size, size)
 
-        // Find luminance range among opaque pixels — defines the icon's "dark vs bright" split.
         var minLum = 1f
         var maxLum = 0f
-        for (p in pixels) {
-            if ((p ushr 24) and 0xff > 64) {
-                val r = (p shr 16) and 0xff
-                val g = (p shr 8) and 0xff
-                val b = p and 0xff
-                val lum = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
-                if (lum < minLum) minLum = lum
-                if (lum > maxLum) maxLum = lum
+        var borderLumSum = 0f
+        var borderCount = 0
+        for (y in 0 until size) {
+            val row = y * size
+            val onEdgeY = y <= 1 || y >= size - 2
+            for (x in 0 until size) {
+                val p = pixels[row + x]
+                if ((p ushr 24) and 0xff > 64) {
+                    val r = (p shr 16) and 0xff
+                    val g = (p shr 8) and 0xff
+                    val b = p and 0xff
+                    val lum = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+                    if (lum < minLum) minLum = lum
+                    if (lum > maxLum) maxLum = lum
+                    if (onEdgeY || x <= 1 || x >= size - 2) {
+                        borderLumSum += lum
+                        borderCount++
+                    }
+                }
             }
         }
-        val cutoutThreshold = minLum + (maxLum - minLum) * LUM_CUTOUT_PERCENTILE
+        val midLum = (minLum + maxLum) * 0.5f
+        val borderLum = if (borderCount > 0) borderLumSum / borderCount else maxLum
+        // Determine whether the outer background is darker than the inner logo (e.g. colored tile + white logo)
+        val keepBrightForeground = borderLum < midLum
+        val threshold = minLum + (maxLum - minLum) * if (keepBrightForeground) LUM_CUTOUT_PERCENTILE else (1f - LUM_CUTOUT_PERCENTILE)
         val tintRGB = tintArgb and 0x00ffffff
         val opaqueTint = (255 shl 24) or tintRGB
 
@@ -873,20 +1499,21 @@ object IconUtility {
             val p = pixels[i]
             val a = (p ushr 24) and 0xff
             if (a < 64) {
-                pixels[i] = opaqueTint
+                pixels[i] = 0
                 continue
             }
             val r = (p shr 16) and 0xff
             val g = (p shr 8) and 0xff
             val b = p and 0xff
             val lum = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
-            pixels[i] = if (lum > cutoutThreshold) 0 else opaqueTint
+            val isForeground = if (keepBrightForeground) lum >= threshold else lum <= threshold
+            pixels[i] = if (isForeground) opaqueTint else 0
         }
 
         val out = createBitmap(size, size, Bitmap.Config.ARGB_8888)
         out.setPixels(pixels, 0, size, 0, 0, size, size)
         if (scaled !== srcBitmap) scaled.recycle()
-        return out
+        return normalizeBitmap(out, size)
     }
 
     private fun clipBitmapToIconShape(src: Bitmap, iconShapeId: Int): Bitmap {
@@ -965,7 +1592,7 @@ object IconUtility {
         return normalizeBitmap(raw, size)
     }
 
-    private fun normalizeBitmap(src: Bitmap, size: Int): Bitmap {
+    private fun normalizeBitmap(src: Bitmap, size: Int, padding: Float = 0.04f): Bitmap {
         val srcW = src.width
         val srcH = src.height
         val pixels = IntArray(srcW * srcH)
@@ -992,7 +1619,6 @@ object IconUtility {
         }
         val w = maxX - minX + 1
         val h = maxY - minY + 1
-        val padding = 0.04f
         val targetMax = size * (1f - 2f * padding)
         val scale = targetMax / maxOf(w, h)
         val scaledW = (w * scale).toInt().coerceAtLeast(1)
