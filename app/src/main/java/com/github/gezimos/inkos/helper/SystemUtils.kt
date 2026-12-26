@@ -263,6 +263,81 @@ fun getShortcutAsAppListItem(
     }
 }
 
+data class AppPopupShortcut(
+    val packageName: String,
+    val shortcutId: String,
+    val label: String,
+    val user: UserHandle,
+    val isManifest: Boolean,
+    val rank: Int,
+    val iconDrawable: android.graphics.drawable.Drawable?
+)
+
+fun hasShortcutHostPermission(context: Context): Boolean {
+    return try {
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+        launcherApps.hasShortcutHostPermission()
+    } catch (_: Exception) {
+        false
+    }
+}
+
+fun getAppShortcutsForPackage(
+    context: Context,
+    packageName: String,
+    userHandle: UserHandle
+): List<AppPopupShortcut> {
+    if (packageName.isBlank() ||
+        Constants.isSeparator(packageName) ||
+        IconUtility.isSyntheticPackage(packageName)
+    ) {
+        return emptyList()
+    }
+    return try {
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+        if (!launcherApps.hasShortcutHostPermission()) {
+            return emptyList()
+        }
+        val query = ShortcutQuery().apply {
+            setPackage(packageName)
+            setQueryFlags(
+                ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                ShortcutQuery.FLAG_MATCH_MANIFEST
+            )
+        }
+        val densityDpi = context.resources.displayMetrics.densityDpi
+        val seenIds = HashSet<String>()
+        launcherApps.getShortcuts(query, userHandle)
+            .orEmpty()
+            .asSequence()
+            .filter { it.isEnabled && seenIds.add(it.id) }
+            .sortedWith(compareBy<android.content.pm.ShortcutInfo>({ !it.isDeclaredInManifest }, { it.rank }))
+            .map { info ->
+                val label = info.shortLabel?.toString()?.takeIf { it.isNotBlank() }
+                    ?: info.longLabel?.toString()?.takeIf { it.isNotBlank() }
+                    ?: info.id
+                val icon = try {
+                    launcherApps.getShortcutIconDrawable(info, densityDpi)
+                } catch (_: Exception) {
+                    null
+                }
+                AppPopupShortcut(
+                    packageName = info.`package`,
+                    shortcutId = info.id,
+                    label = label,
+                    user = info.userHandle ?: userHandle,
+                    isManifest = info.isDeclaredInManifest,
+                    rank = info.rank,
+                    iconDrawable = icon
+                )
+            }
+            .toList()
+    } catch (e: Exception) {
+        Log.d("SystemUtils", "Error loading app shortcuts for $packageName: ${e.message}")
+        emptyList()
+    }
+}
+
 fun getUserHandleFromString(context: Context, userHandleString: String): UserHandle {
     val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
     for (userHandle in userManager.userProfiles) {

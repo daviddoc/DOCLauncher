@@ -435,6 +435,8 @@
     <string name="unpin_shortcut">Unpin shortcut</string>
     <string name="uninstall">Uninstall</string>
     <string name="app_info">App info</string>
+    <string name="replace_app">Replace app</string>
+    <string name="shortcuts_require_default_launcher">Set DOCLauncher as default home app to see shortcuts</string>
 
     <!-- Format strings (edit mode sliders) -->
     <string name="widget_height_fmt">Widget height: %1$ddp</string>

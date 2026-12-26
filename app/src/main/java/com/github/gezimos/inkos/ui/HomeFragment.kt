@@ -58,10 +58,14 @@ import com.github.gezimos.inkos.data.Constants.Action
 import com.github.gezimos.inkos.data.Constants.AppDrawerFlag
 import com.github.gezimos.inkos.data.HomeAppUiState
 import com.github.gezimos.inkos.data.Prefs
+import com.github.gezimos.inkos.helper.AppPopupShortcut
 import com.github.gezimos.inkos.helper.AudioWidgetHelper
 import com.github.gezimos.inkos.helper.AppWidgetHelper
 import com.github.gezimos.inkos.helper.EditModeHelper
+import com.github.gezimos.inkos.helper.IconUtility
 import com.github.gezimos.inkos.helper.KeyMapperHelper
+import com.github.gezimos.inkos.helper.getAppShortcutsForPackage
+import com.github.gezimos.inkos.helper.hasShortcutHostPermission
 import com.github.gezimos.inkos.helper.openAppInfo
 import com.github.gezimos.inkos.helper.receivers.BatteryReceiver
 import com.github.gezimos.inkos.helper.utils.BiometricHelper
@@ -788,18 +792,86 @@ class HomeFragmentCompose : Fragment() {
             }
             return
         }
-        
+
         vibratePaging()
-        if (prefs.homeLocked) {
-            if (prefs.longPressAppInfoEnabled) {
-                val model = prefs.getHomeAppModel(app.id)
-                if (model.activityPackage.isNotEmpty()) {
-                    openAppInfo(requireContext(), model.user, model.activityPackage)
-                }
+        val model = prefs.getHomeAppModel(app.id)
+        if (model.activityPackage.isEmpty() || Constants.isSeparator(model.activityPackage)) {
+            if (!prefs.homeLocked) {
+                showAppList(AppDrawerFlag.SetHomeApp, includeHiddenApps = true, n = app.id)
             }
             return
         }
-        showAppList(AppDrawerFlag.SetHomeApp, includeHiddenApps = true, n = app.id)
+
+        val ctx = requireContext()
+        val hasShortcutPerm = hasShortcutHostPermission(ctx)
+        val shortcuts = getAppShortcutsForPackage(ctx, model.activityPackage, model.user)
+        val canReplace = !prefs.homeLocked
+        val isRealApp = !IconUtility.isSyntheticPackage(model.activityPackage)
+        val canOpenInfo = isRealApp && (!prefs.homeLocked || prefs.longPressAppInfoEnabled)
+
+        if (shortcuts.isEmpty() && !canReplace && !canOpenInfo) {
+            return
+        }
+
+        val displayLabel = app.label.ifBlank {
+            model.customLabel.ifBlank { model.label }
+        }
+        dialogManager.showHomeAppMenu(
+            appLabel = displayLabel,
+            shortcuts = shortcuts,
+            hasShortcutPermission = hasShortcutPerm,
+            canReplace = canReplace,
+            canOpenInfo = canOpenInfo,
+            onShortcutClick = { shortcut ->
+                launchHomeShortcutMaybeBiometric(model, shortcut)
+            },
+            onReplaceApp = {
+                showAppList(AppDrawerFlag.SetHomeApp, includeHiddenApps = true, n = app.id)
+            },
+            onAppInfo = {
+                openAppInfo(ctx, model.user, model.activityPackage)
+            }
+        )
+    }
+
+    private fun launchHomeShortcutMaybeBiometric(
+        parentModel: com.github.gezimos.inkos.data.AppListItem,
+        shortcut: AppPopupShortcut
+    ) {
+        val shortcutItem = com.github.gezimos.inkos.data.AppListItem(
+            activityLabel = shortcut.label,
+            activityPackage = shortcut.packageName,
+            activityClass = "",
+            user = shortcut.user,
+            customLabel = "",
+            shortcutId = shortcut.shortcutId
+        )
+        if (viewModel.isAppLocked(parentModel) || viewModel.isAppLocked(shortcutItem)) {
+            biometricHelper.startBiometricAuth(shortcutItem, object : BiometricHelper.CallbackApp {
+                override fun onAuthenticationSucceeded(appListItem: com.github.gezimos.inkos.data.AppListItem) {
+                    viewModel.launchApp(appListItem)
+                }
+
+                override fun onAuthenticationFailed() {
+                    android.util.Log.e("Authentication", getString(R.string.text_authentication_failed))
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errorMessage: CharSequence?) {
+                    when (errorCode) {
+                        BiometricPrompt.ERROR_USER_CANCELED -> android.util.Log.e(
+                            "Authentication",
+                            getString(R.string.text_authentication_cancel)
+                        )
+                        else -> android.util.Log.e(
+                            "Authentication",
+                            getString(R.string.text_authentication_error).format(errorMessage, errorCode)
+                        )
+                    }
+                }
+            })
+            return
+        }
+        viewModel.launchApp(shortcutItem)
     }
 
     private fun handleClockClick() {

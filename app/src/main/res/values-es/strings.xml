@@ -435,6 +435,8 @@
     <string name="unpin_shortcut">Desfijar acceso directo</string>
     <string name="uninstall">Desinstalar</string>
     <string name="app_info">Info de la app</string>
+    <string name="replace_app">Sustituir app</string>
+    <string name="shortcuts_require_default_launcher">Establece DOCLauncher como lanzador predeterminado para ver los atajos</string>
 
     <!-- Format strings (edit mode sliders) -->
     <string name="widget_height_fmt">Altura del widget: %1$ddp</string>

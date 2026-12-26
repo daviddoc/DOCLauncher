@@ -11,10 +11,12 @@ import com.github.gezimos.inkos.data.Constants.Action
 import com.github.gezimos.inkos.data.Constants.AppDrawerFlag
 import com.github.gezimos.inkos.data.Prefs
 import com.github.gezimos.inkos.MainActivity
+import com.github.gezimos.inkos.helper.AppPopupShortcut
 import com.github.gezimos.inkos.helper.loadFile
 import com.github.gezimos.inkos.helper.storeFile
 import com.github.gezimos.inkos.helper.utils.AppReloader
 import com.github.gezimos.inkos.ui.compose.AppContextMenuSheet
+import com.github.gezimos.inkos.ui.compose.HomeAppMenuSheet
 import com.github.gezimos.inkos.ui.compose.QuickMenuSheet
 class ComposeDialogManager(val context: Context, val activity: Activity) {
 
@@ -405,6 +407,31 @@ class ComposeDialogManager(val context: Context, val activity: Activity) {
                 onHideShow = onHideShow,
                 onLock = onLock,
                 onInfo = onInfo,
+                onDismiss = sheetHost::dismiss
+            )
+        }
+    }
+
+    fun showHomeAppMenu(
+        appLabel: String,
+        shortcuts: List<AppPopupShortcut>,
+        hasShortcutPermission: Boolean,
+        canReplace: Boolean,
+        canOpenInfo: Boolean,
+        onShortcutClick: (AppPopupShortcut) -> Unit,
+        onReplaceApp: () -> Unit,
+        onAppInfo: () -> Unit
+    ) {
+        sheetHost.show {
+            HomeAppMenuSheet(
+                appLabel = appLabel,
+                shortcuts = shortcuts,
+                hasShortcutPermission = hasShortcutPermission,
+                canReplace = canReplace,
+                canOpenInfo = canOpenInfo,
+                onShortcutClick = onShortcutClick,
+                onReplaceApp = onReplaceApp,
+                onAppInfo = onAppInfo,
                 onDismiss = sheetHost::dismiss
             )
         }

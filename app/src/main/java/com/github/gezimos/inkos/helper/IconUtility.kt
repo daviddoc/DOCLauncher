@@ -886,6 +886,49 @@ object IconUtility {
         return renderOutlineCore(fg, sizePx, tintArgb)
     }
 
+    /**
+     * Renders an Android App Shortcut drawable as a clean, monochrome-tinted glyph
+     * suitable for the launcher's high-contrast context sheets (stripping circular/square
+     * background plates when present so dark and light themes stay crisp and legible).
+     */
+    fun renderShortcutMenuIcon(drawable: Drawable, sizePx: Int, tintArgb: Int): Bitmap? {
+        val size = sizePx.coerceAtLeast(1)
+        val rawSize = (size * 2).coerceIn(64, 128)
+        return try {
+            val raw: Bitmap = if (drawable is AdaptiveIconDrawable) {
+                val fg = drawable.foreground
+                if (fg != null) {
+                    val bmp = createBitmap(rawSize, rawSize, Bitmap.Config.ARGB_8888)
+                    val mut = fg.mutate()
+                    mut.setTintList(null)
+                    mut.setBounds(0, 0, rawSize, rawSize)
+                    mut.draw(Canvas(bmp))
+                    if (alphaCoverage(bmp) > 0.008f) {
+                        bmp
+                    } else {
+                        bmp.recycle()
+                        renderAdaptiveIcon(drawable, rawSize)
+                    }
+                } else {
+                    renderAdaptiveIcon(drawable, rawSize)
+                }
+            } else {
+                val bmp = createBitmap(rawSize, rawSize, Bitmap.Config.ARGB_8888)
+                val mut = drawable.mutate()
+                mut.setTintList(null)
+                mut.setBounds(0, 0, rawSize, rawSize)
+                mut.draw(Canvas(bmp))
+                bmp
+            }
+            val cleaned = stripBackgroundPlateIfPresent(raw)
+            val sil = renderMinimalSilhouetteFromBitmap(cleaned, size, tintArgb)
+            cleaned.recycle()
+            sil
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun renderOutlineFromDrawable(drawable: Drawable, sizePx: Int, tintArgb: Int): Bitmap {
         val raw = createBitmap(OUTLINE_GRID_SIZE, OUTLINE_GRID_SIZE, Bitmap.Config.ARGB_8888)
         val mut = drawable.mutate()
